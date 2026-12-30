@@ -1,18 +1,19 @@
+import { Image } from 'expo-image';
 import {
-  Tabs,
   TabList,
-  TabTrigger,
-  TabSlot,
-  TabTriggerSlotProps,
   TabListProps,
+  Tabs,
+  TabSlot,
+  TabTrigger,
+  TabTriggerSlotProps,
 } from 'expo-router/ui';
 import type { ComponentProps } from 'react';
-import { Pressable, View, StyleSheet } from 'react-native';
-
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
+
+import { getCardShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { useIsDarkTheme, useTheme } from '@/hooks/use-theme';
 
 export default function AppTabs() {
   return (
@@ -21,7 +22,7 @@ export default function AppTabs() {
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+            <TabButton>Library</TabButton>
           </TabTrigger>
           <TabTrigger name="explore" href="/explore" asChild>
             <TabButton>Explore</TabButton>
@@ -32,32 +33,53 @@ export default function AppTabs() {
   );
 }
 
-type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>;
+type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
+  Pick<ComponentProps<typeof Pressable>, 'ref'>;
 
 export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
+  const theme = useTheme();
+
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
+      <View
+        style={[
+          styles.tabButtonView,
+          {
+            backgroundColor: isFocused ? theme.primary : 'transparent',
+          },
+        ]}>
+        <ThemedText
+          type="labelLg"
+          style={{ color: isFocused ? theme.onPrimary : theme.onSurfaceVariant }}>
           {children}
         </ThemedText>
-      </ThemedView>
+      </View>
     </Pressable>
   );
 }
 
 export function CustomTabList(props: TabListProps) {
+  const theme = useTheme();
+  const isDark = useIsDarkTheme();
+
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Lokl Player
-        </ThemedText>
+      <View
+        style={[
+          styles.innerContainer,
+          getCardShadow(isDark),
+          {
+            backgroundColor: theme.surfaceContainerLow,
+            borderColor: theme.outlineVariant,
+          },
+        ]}>
+        <View style={styles.brandRow}>
+          <Image source={require('@/assets/images/favicon.png')} style={styles.brandIcon} />
+          <ThemedText type="titleLg">Lokl</ThemedText>
+        </View>
 
-        {props.children}
-      </ThemedView>
+        <View style={styles.tabsRow}>{props.children}</View>
+      </View>
     </View>
   );
 }
@@ -65,31 +87,48 @@ export function CustomTabList(props: TabListProps) {
 const styles = StyleSheet.create({
   tabListContainer: {
     position: 'absolute',
+    top: 0,
     width: '100%',
-    padding: Spacing.three,
+    paddingHorizontal: Spacing.pageMargin,
+    paddingTop: Spacing.gutterMd,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
+    zIndex: 100,
   },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    paddingVertical: Spacing.gutterSm,
+    paddingHorizontal: Spacing.gutterLg,
+    borderRadius: Radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     flexGrow: 1,
-    gap: Spacing.two,
+    gap: Spacing.gutterMd,
     maxWidth: MaxContentWidth,
   },
-  brandText: {
-    marginRight: 'auto',
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.gutterSm,
+  },
+  brandIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: Radii.sm,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.gutterXs,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.82,
   },
   tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
+    paddingVertical: 7,
+    paddingHorizontal: Spacing.gutterLg,
+    borderRadius: Radii.full,
   },
 });

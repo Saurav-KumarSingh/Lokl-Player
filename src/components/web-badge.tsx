@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
 
-import { Spacing } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
 import { version } from '../../package.json';
 
 export function WebBadge() {
@@ -11,11 +11,11 @@ export function WebBadge() {
     <View style={styles.container}>
       <View style={styles.brandRow}>
         <Image source={require('@/assets/images/favicon.png')} style={styles.icon} />
-        <ThemedText type="smallBold" themeColor="textSecondary">
+        <ThemedText type="titleSm" themeColor="onSurfaceVariant">
           Lokl Player
         </ThemedText>
       </View>
-      <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
+      <ThemedText type="monoSm" themeColor="onSurfaceVariant" style={styles.versionText}>
         v{version}
       </ThemedText>
     </View>
@@ -24,19 +24,19 @@ export function WebBadge() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: Spacing.five,
+    paddingVertical: Spacing.gutterXl,
     alignItems: 'center',
-    gap: Spacing.one,
+    gap: Spacing.gutterXs,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.gutterSm,
   },
   icon: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: Radii.sm,
   },
   versionText: {
     textAlign: 'center',

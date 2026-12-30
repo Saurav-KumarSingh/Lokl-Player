@@ -1,6 +1,5 @@
 /**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
+ * Access the active Lokl Mocha & Sand color palette and scheme metadata.
  */
 
 import { Colors } from '@/constants/theme';
@@ -8,7 +7,11 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export function useTheme() {
   const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? 'dark' : 'light';
+  const isDark = scheme === 'dark';
 
-  return Colors[theme];
+  return Colors[isDark ? 'dark' : 'light'];
+}
+
+export function useIsDarkTheme() {
+  return useColorScheme() === 'dark';
 }
