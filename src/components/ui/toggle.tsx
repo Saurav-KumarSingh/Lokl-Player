@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Motion, Radii, Spacing } from '@/constants/theme';
@@ -27,16 +27,15 @@ export function Toggle({
   disabled = false,
 }: ToggleProps) {
   const theme = useTheme();
+  const [translateX] = useState(() => new Animated.Value(value ? THUMB_TRAVEL : 0));
 
-  const thumbStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: withTiming(value ? THUMB_TRAVEL : 0, {
-          duration: Motion.stateChange.duration,
-        }),
-      },
-    ],
-  }));
+  useEffect(() => {
+    Animated.timing(translateX, {
+      toValue: value ? THUMB_TRAVEL : 0,
+      duration: Motion.stateChange.duration,
+      useNativeDriver: true,
+    }).start();
+  }, [value, translateX]);
 
   const switchControl = (
     <View
@@ -53,8 +52,8 @@ export function Toggle({
           styles.thumb,
           {
             backgroundColor: value ? theme.onPrimary : theme.surfaceBright,
+            transform: [{ translateX }],
           },
-          thumbStyle,
         ]}
       />
     </View>
@@ -79,10 +78,7 @@ export function Toggle({
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
       onPress={() => onValueChange(!value)}
-      style={({ pressed }) => [
-        styles.row,
-        pressed && !disabled && { opacity: 0.85 },
-      ]}>
+      style={({ pressed }) => [styles.row, pressed && !disabled && { opacity: 0.85 }]}>
       <View style={styles.textColumn}>
         {label && <ThemedText type="titleMd">{label}</ThemedText>}
         {description && (
@@ -111,6 +107,7 @@ const styles = StyleSheet.create({
     width: TRACK_WIDTH,
     height: TRACK_HEIGHT,
     borderRadius: Radii.full,
+    overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     padding: THUMB_OFFSET,
     justifyContent: 'center',

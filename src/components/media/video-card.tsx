@@ -1,4 +1,5 @@
 import type { ImageSource } from 'expo-image';
+import { SymbolView } from 'expo-symbols';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -7,15 +8,47 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card } from '@/components/ui';
 import { Radii, Spacing } from '@/constants/theme';
 import { useStrings } from '@/context/app-context';
-import type { VideoItem } from '@/data/mock-media';
 import { useTheme } from '@/hooks/use-theme';
+import type { VideoItem } from '@/types/media';
+
+function VideoThumbnailSurface({
+  source,
+  format,
+  recyclingKey,
+}: {
+  source: ImageSource | null;
+  format?: string;
+  recyclingKey?: string;
+}) {
+  const theme = useTheme();
+
+  if (source) {
+    return <MediaImage source={source} recyclingKey={recyclingKey} style={styles.fill} />;
+  }
+
+  return (
+    <View style={[styles.placeholder, { backgroundColor: theme.surfaceContainerHigh }]}>
+      <SymbolView
+        name={{ ios: 'film', android: 'movie', web: 'movie' }}
+        size={26}
+        tintColor={theme.onSurfaceVariant}
+      />
+      {format ? (
+        <ThemedText type="monoSm" themeColor="onSurfaceVariant">
+          {format}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
 
 type VideoHeroCardProps = {
   title: string;
   meta: string;
   remaining: string;
   progress: number;
-  image: ImageSource;
+  image: ImageSource | null;
+  format?: string;
   onResume: () => void;
 };
 
@@ -25,6 +58,7 @@ export const VideoHeroCard = memo(function VideoHeroCard({
   remaining,
   progress,
   image,
+  format,
   onResume,
 }: VideoHeroCardProps) {
   const theme = useTheme();
@@ -32,15 +66,17 @@ export const VideoHeroCard = memo(function VideoHeroCard({
 
   return (
     <Card padded={false} variant="elevated" style={styles.heroCard}>
-      <View style={styles.heroMedia}>
-        <MediaImage source={image} style={styles.fill} />
+      <Pressable
+        onPress={onResume}
+        style={({ pressed }) => [styles.heroMedia, pressed && { opacity: 0.92 }]}>
+        <VideoThumbnailSurface source={image} format={format} />
 
         <View style={styles.heroProgressTrack}>
           <View
             style={[
               styles.heroProgressFill,
               {
-                width: `${Math.round(progress * 100)}%`,
+                width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`,
                 backgroundColor: theme.sand,
               },
             ]}
@@ -52,7 +88,7 @@ export const VideoHeroCard = memo(function VideoHeroCard({
             {remaining}
           </ThemedText>
         </View>
-      </View>
+      </Pressable>
 
       <View style={styles.heroFooter}>
         <View style={styles.heroMeta}>
@@ -79,17 +115,17 @@ export const VideoHeroCard = memo(function VideoHeroCard({
 type VideoCardProps = {
   video: VideoItem;
   width: number;
-  onPress: () => void;
+  onPress: (video: VideoItem) => void;
 };
 
 export const VideoCard = memo(function VideoCard({ video, width, onPress }: VideoCardProps) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress(video)}
       style={({ pressed }) => [{ width }, pressed && { opacity: 0.88 }]}>
       <Card padded={false} variant="elevated" style={styles.videoCard}>
         <View style={styles.thumbWrap}>
-          <MediaImage source={video.image} style={styles.fill} />
+          <VideoThumbnailSurface source={video.image} format={video.format} recyclingKey={video.id} />
           <View style={styles.durationBadge}>
             <ThemedText type="monoSm" style={styles.badgeText}>
               {video.duration}
@@ -102,7 +138,7 @@ export const VideoCard = memo(function VideoCard({ video, width, onPress }: Vide
             {video.title}
           </ThemedText>
           <ThemedText type="monoSm" themeColor="onSurfaceVariant" numberOfLines={1}>
-            {video.format} • {video.size}
+            {video.format} • {video.folder}
           </ThemedText>
         </View>
       </Card>
@@ -125,6 +161,13 @@ const styles = StyleSheet.create({
   fill: {
     width: '100%',
     height: '100%',
+  },
+  placeholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
   heroProgressTrack: {
     position: 'absolute',

@@ -8,26 +8,50 @@ import { Card } from '@/components/ui';
 import { formatString } from '@/config';
 import { Radii, Spacing } from '@/constants/theme';
 import { useStrings } from '@/context/app-context';
-import type { PlaylistItem } from '@/data/mock-media';
 import { useTheme } from '@/hooks/use-theme';
+import type { PlaylistItem } from '@/types/media';
 
 type PlaylistCardProps = {
   playlist: PlaylistItem;
+  onOpen: (playlistId: string) => void;
   onPlay: (trackId: string) => void;
 };
 
-export const PlaylistCard = memo(function PlaylistCard({ playlist, onPlay }: PlaylistCardProps) {
+export const PlaylistCard = memo(function PlaylistCard({
+  playlist,
+  onOpen,
+  onPlay,
+}: PlaylistCardProps) {
   const theme = useTheme();
   const strings = useStrings();
+  const canPlay = Boolean(playlist.trackId);
 
   return (
     <Card padded={false} variant="elevated" style={styles.card}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={formatString(strings.common.openItem, { title: playlist.title })}
-        onPress={() => onPlay(playlist.trackId)}
+        onPress={() => onOpen(playlist.id)}
         style={({ pressed }) => [styles.cardMain, pressed && { opacity: 0.78 }]}>
-        <MediaImage source={playlist.image} style={styles.cover} />
+        {playlist.image ? (
+          <MediaImage source={playlist.image} recyclingKey={playlist.id} style={styles.cover} />
+        ) : (
+          <View
+            style={[
+              styles.cover,
+              {
+                backgroundColor: theme.surfaceContainerHigh,
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+            ]}>
+            <SymbolView
+              name={{ ios: 'music.note.list', android: 'queue_music', web: 'queue_music' }}
+              size={22}
+              tintColor={theme.primary}
+            />
+          </View>
+        )}
         <View style={styles.meta}>
           <ThemedText type="titleMd" numberOfLines={1}>
             {playlist.title}
@@ -41,18 +65,19 @@ export const PlaylistCard = memo(function PlaylistCard({ playlist, onPlay }: Pla
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={formatString(strings.common.playItem, { title: playlist.title })}
+        disabled={!canPlay}
         onPress={() => onPlay(playlist.trackId)}
         style={({ pressed }) => [
           styles.playBtn,
           {
-            backgroundColor: theme.primary,
-            opacity: pressed ? 0.85 : 1,
+            backgroundColor: canPlay ? theme.primary : theme.surfaceContainerHigh,
+            opacity: pressed ? 0.85 : canPlay ? 1 : 0.6,
           },
         ]}>
         <SymbolView
           name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
           size={17}
-          tintColor={theme.onPrimary}
+          tintColor={canPlay ? theme.onPrimary : theme.onSurfaceVariant}
         />
       </Pressable>
     </Card>

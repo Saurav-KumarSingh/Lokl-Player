@@ -6,13 +6,18 @@ import { MediaImage } from '@/components/media/media-image';
 import { ThemedText } from '@/components/themed-text';
 import { formatString } from '@/config';
 import { Radii, Spacing } from '@/constants/theme';
-import { usePlayback, useStrings } from '@/context/app-context';
+import { usePlayback, usePlaybackProgress, useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export const MiniPlayer = memo(function MiniPlayer() {
   const theme = useTheme();
   const strings = useStrings();
   const { currentTrack, isPlaying, togglePlay, nextTrack } = usePlayback();
+  const { elapsed, duration, progress } = usePlaybackProgress();
+
+  if (!currentTrack) {
+    return null;
+  }
 
   return (
     <View style={styles.container}>
@@ -21,7 +26,7 @@ export const MiniPlayer = memo(function MiniPlayer() {
           style={[
             styles.progressFill,
             {
-              width: `${Math.round(currentTrack.progress * 100)}%`,
+              width: `${Math.round(progress * 100)}%`,
               backgroundColor: theme.primary,
             },
           ]}
@@ -29,7 +34,17 @@ export const MiniPlayer = memo(function MiniPlayer() {
       </View>
 
       <View style={styles.row}>
-        <MediaImage source={currentTrack.image} style={styles.art} />
+        {currentTrack.image ? (
+          <MediaImage source={currentTrack.image} style={styles.art} />
+        ) : (
+          <View style={[styles.art, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
+            <SymbolView
+              name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
+              size={18}
+              tintColor={theme.primary}
+            />
+          </View>
+        )}
 
         <View style={styles.meta}>
           <ThemedText type="titleSm" numberOfLines={1}>
@@ -42,8 +57,8 @@ export const MiniPlayer = memo(function MiniPlayer() {
             numberOfLines={1}>
             {formatString(strings.music.nowPlayingMeta, {
               artist: currentTrack.artist,
-              elapsed: currentTrack.elapsed,
-              duration: currentTrack.duration,
+              elapsed,
+              duration,
             })}
           </ThemedText>
         </View>
@@ -109,6 +124,10 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radii.md,
+  },
+  artFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   meta: {
     flex: 1,

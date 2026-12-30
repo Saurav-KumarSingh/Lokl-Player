@@ -10,6 +10,8 @@ export type MediaImageProps = Omit<ImageProps, 'contentFit'> & {
 export const MediaImage = memo(function MediaImage({
   style,
   contentFit = 'cover',
+  cachePolicy = 'memory-disk',
+  transition = 0,
   ...rest
 }: MediaImageProps) {
   const theme = useTheme();
@@ -17,6 +19,8 @@ export const MediaImage = memo(function MediaImage({
   return (
     <Image
       contentFit={contentFit}
+      cachePolicy={cachePolicy}
+      transition={transition}
       style={[{ backgroundColor: theme.surfaceContainer }, style]}
       {...rest}
     />

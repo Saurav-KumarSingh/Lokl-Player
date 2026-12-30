@@ -1,9 +1,12 @@
+import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
-import { Spacing } from '@/constants/theme';
+import type { SymbolName } from '@/components/ui/types';
+import { Radii, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 export function ScreenHeader({ title, action }: { title: string; action?: ReactNode }) {
   if (!action) {
@@ -42,14 +45,54 @@ export function Section({
   );
 }
 
-export function EmptyState({ message }: { message: string }) {
-  return (
+export function EmptyState({
+  icon,
+  title,
+  message,
+  loading = false,
+  centered = false,
+  action,
+}: {
+  icon?: SymbolName;
+  title?: string;
+  message: string;
+  loading?: boolean;
+  centered?: boolean;
+  action?: ReactNode;
+}) {
+  const theme = useTheme();
+
+  const card = (
     <Card variant="tonal" style={styles.emptyCard}>
-      <ThemedText type="bodyMd" themeColor="onSurfaceVariant">
+      {loading ? (
+        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainerLowest }]}>
+          <ActivityIndicator size="small" color={theme.primary} />
+        </View>
+      ) : icon ? (
+        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainerLowest }]}>
+          <SymbolView name={icon} size={24} tintColor={theme.primary} />
+        </View>
+      ) : null}
+
+      {title ? (
+        <ThemedText type="titleMd" style={styles.centeredText}>
+          {title}
+        </ThemedText>
+      ) : null}
+
+      <ThemedText type="bodySm" themeColor="onSurfaceVariant" style={styles.centeredText}>
         {message}
       </ThemedText>
+
+      {action ? <View style={styles.emptyAction}>{action}</View> : null}
     </Card>
   );
+
+  if (centered) {
+    return <View style={styles.centeredWrap}>{card}</View>;
+  }
+
+  return card;
 }
 
 const styles = StyleSheet.create({
@@ -70,5 +113,29 @@ const styles = StyleSheet.create({
   },
   emptyCard: {
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.gutterXl,
+    paddingHorizontal: Spacing.gutterLg,
+    gap: Spacing.gutterSm,
+  },
+  iconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.gutterXs,
+  },
+  centeredText: {
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  emptyAction: {
+    marginTop: Spacing.gutterSm,
+  },
+  centeredWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingBottom: Spacing.gutterXl,
   },
 });

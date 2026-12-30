@@ -64,6 +64,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Radii.full,
+    overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: Spacing.gutterMd,
     paddingVertical: 7,

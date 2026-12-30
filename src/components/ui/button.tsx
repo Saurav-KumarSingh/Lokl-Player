@@ -100,6 +100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Radii.full,
+    overflow: 'hidden',
     gap: Spacing.gutterSm,
   },
   size_sm: {

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MiniPlayer } from '@/components/media/mini-player';
 import { ThemedText } from '@/components/themed-text';
 import type { SymbolName } from '@/components/ui';
-import { getDockedBarShadow, Radii, Spacing } from '@/constants/theme';
+import { getDockedBarShadow, Spacing } from '@/constants/theme';
 import { useStrings } from '@/context/app-context';
 import { useIsDarkTheme, useTheme } from '@/hooks/use-theme';
 
@@ -119,7 +119,7 @@ export const BottomDock = memo(function BottomDock({
               <View
                 style={[
                   styles.tabPill,
-                  { backgroundColor: isFocused ? theme.secondaryContainer : 'transparent' },
+                  isFocused && { backgroundColor: theme.secondaryContainer },
                 ]}>
                 <SymbolView
                   name={isFocused ? tab.activeIcon : tab.icon}
@@ -152,21 +152,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingTop: 6,
-    paddingBottom: 4,
+    paddingTop: 8,
+    paddingBottom: 6,
     paddingHorizontal: Spacing.gutterXs,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 4,
     paddingVertical: 2,
   },
   tabPill: {
-    width: 50,
-    height: 28,
-    borderRadius: Radii.full,
+    width: 56,
+    height: 30,
+    borderRadius: 15,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

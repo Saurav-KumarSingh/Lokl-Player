@@ -1,6 +1,5 @@
 import { NunitoSans_600SemiBold } from '@expo-google-fonts/nunito-sans/600SemiBold';
 import { NunitoSans_700Bold } from '@expo-google-fonts/nunito-sans/700Bold';
-import { NunitoSans_800ExtraBold } from '@expo-google-fonts/nunito-sans/800ExtraBold';
 import { OpenSans_400Regular } from '@expo-google-fonts/open-sans/400Regular';
 import { OpenSans_600SemiBold } from '@expo-google-fonts/open-sans/600SemiBold';
 import { SourceCodePro_500Medium } from '@expo-google-fonts/source-code-pro/500Medium';
@@ -20,7 +19,6 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const FONT_ASSETS = {
   NunitoSans_600SemiBold,
   NunitoSans_700Bold,
-  NunitoSans_800ExtraBold,
   OpenSans_400Regular,
   OpenSans_600SemiBold,
   SourceCodePro_500Medium,
@@ -36,6 +34,15 @@ function RootNavigator() {
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="player/[id]"
+          options={{ presentation: 'fullScreenModal', animation: 'fade' }}
+        />
+        <Stack.Screen
+          name="photo/[id]"
+          options={{ presentation: 'fullScreenModal', animation: 'fade' }}
+        />
+        <Stack.Screen name="playlist/[id]" />
       </Stack>
     </ThemeProvider>
   );

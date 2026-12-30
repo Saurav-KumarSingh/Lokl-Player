@@ -9,7 +9,9 @@ import {
 import { SettingsRow } from '@/components/settings/settings-row';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Screen, ScreenHeader, Section, Toggle, type SymbolName } from '@/components/ui';
+import { formatString } from '@/config';
 import { useAppTheme, usePreferences, useStrings, type ThemeMode } from '@/context/app-context';
+import { useMediaLibrary } from '@/context/media-library-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function SettingsScreen() {
@@ -18,8 +20,14 @@ export default function SettingsScreen() {
   const { themeMode, setThemeMode } = useAppTheme();
   const { autoResumeVideos, setAutoResumeVideos, backgroundAudio, setBackgroundAudio } =
     usePreferences();
+  const { videos, tracks, photos, isScanning, permissionStatus, scanLibrary } =
+    useMediaLibrary();
 
   const handleActionStub = useCallback(() => {}, []);
+
+  const handleScan = useCallback(() => {
+    scanLibrary().catch(() => {});
+  }, [scanLibrary]);
 
   const themeOptions = useMemo<SegmentedOption<ThemeMode>[]>(
     () => [
@@ -82,7 +90,8 @@ export default function SettingsScreen() {
         action={
           <Pressable
             accessibilityRole="button"
-            onPress={handleActionStub}
+            disabled={isScanning}
+            onPress={handleScan}
             style={({ pressed }) => [styles.scanLink, pressed && { opacity: 0.7 }]}>
             <SymbolView
               name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
@@ -90,10 +99,20 @@ export default function SettingsScreen() {
               tintColor={theme.primary}
             />
             <ThemedText type="labelMd" themeColor="primary">
-              {strings.settings.scanFolders}
+              {isScanning ? strings.common.scanning : strings.settings.rescan}
             </ThemedText>
           </Pressable>
         }>
+        <ThemedText type="bodySm" themeColor="onSurfaceVariant">
+          {permissionStatus === 'denied'
+            ? strings.settings.permissionNeeded
+            : formatString(strings.settings.indexedSummary, {
+                videos: videos.length,
+                tracks: tracks.length,
+                photos: photos.length,
+              })}
+        </ThemedText>
+
         <Card padded={false} variant="elevated">
           {libraryRows.map((row, idx) => (
             <SettingsRow

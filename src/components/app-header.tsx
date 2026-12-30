@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { memo, useCallback } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { memo, useCallback, useRef } from 'react';
+import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,7 +9,11 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useSearch, useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
 
-export const AppHeader = memo(function AppHeader() {
+type AppHeaderProps = {
+  onHeightChange?: (height: number) => void;
+};
+
+export const AppHeader = memo(function AppHeader({ onHeightChange }: AppHeaderProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const strings = useStrings();
@@ -20,8 +24,21 @@ export const AppHeader = memo(function AppHeader() {
     setSearchOpen(!searchOpen);
   }, [searchOpen, setSearchOpen, setSearchQuery]);
 
+  const lastHeightRef = useRef(0);
+  const handleLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const next = Math.round(e.nativeEvent.layout.height);
+      if (next !== lastHeightRef.current) {
+        lastHeightRef.current = next;
+        onHeightChange?.(next);
+      }
+    },
+    [onHeightChange]
+  );
+
   return (
     <View
+      onLayout={handleLayout}
       style={[
         styles.wrapper,
         {

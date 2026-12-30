@@ -98,42 +98,17 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 export const FontFamilies = {
   nunitoSemiBold: 'NunitoSans_600SemiBold',
   nunitoBold: 'NunitoSans_700Bold',
-  nunitoExtraBold: 'NunitoSans_800ExtraBold',
   openSansRegular: 'OpenSans_400Regular',
   openSansSemiBold: 'OpenSans_600SemiBold',
   sourceCodeMedium: 'SourceCodePro_500Medium',
 } as const;
 
 export const Typography = {
-  displayLg: {
-    fontFamily: FontFamilies.nunitoExtraBold,
-    fontSize: 40,
-    lineHeight: 46,
-    letterSpacing: -0.5,
-  },
-  displayLgMobile: {
-    fontFamily: FontFamilies.nunitoExtraBold,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.25,
-  },
-  headlineLg: {
-    fontFamily: FontFamilies.nunitoBold,
-    fontSize: 34,
-    lineHeight: 40,
-    letterSpacing: -0.25,
-  },
   headlineLgMobile: {
     fontFamily: FontFamilies.nunitoBold,
     fontSize: 24,
     lineHeight: 30,
     letterSpacing: -0.2,
-  },
-  headlineMd: {
-    fontFamily: FontFamilies.nunitoBold,
-    fontSize: 20,
-    lineHeight: 26,
-    letterSpacing: -0.1,
   },
   headlineSm: {
     fontFamily: FontFamilies.nunitoBold,
@@ -157,12 +132,6 @@ export const Typography = {
     fontFamily: FontFamilies.nunitoSemiBold,
     fontSize: 14,
     lineHeight: 18,
-    letterSpacing: 0,
-  },
-  bodyLg: {
-    fontFamily: FontFamilies.openSansRegular,
-    fontSize: 16,
-    lineHeight: 24,
     letterSpacing: 0,
   },
   bodyMd: {
@@ -221,7 +190,7 @@ export const Radii = {
   md: 10,
   lg: 14,
   xl: 20,
-  full: 9999,
+  full: 999,
 } as const;
 
 export const Motion = {
@@ -230,40 +199,60 @@ export const Motion = {
   surfaceExit: { duration: 150 },
 } as const;
 
+const CARD_SHADOW_LIGHT: ViewStyle = Platform.select({
+  ios: {
+    shadowColor: '#4D4037',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
+  android: { elevation: 1 },
+  web: { boxShadow: '0px 2px 10px rgba(77, 64, 55, 0.06)' },
+  default: {},
+}) as ViewStyle;
+
+const CARD_SHADOW_DARK: ViewStyle = Platform.select({
+  ios: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+  },
+  android: { elevation: 2 },
+  web: { boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.28)' },
+  default: {},
+}) as ViewStyle;
+
 export function getCardShadow(isDark: boolean): ViewStyle {
-  return Platform.select({
-    ios: {
-      shadowColor: isDark ? '#000000' : '#4D4037',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: isDark ? 0.28 : 0.06,
-      shadowRadius: 8,
-    },
-    android: { elevation: isDark ? 2 : 1 },
-    web: {
-      boxShadow: isDark
-        ? '0px 2px 10px rgba(0, 0, 0, 0.28)'
-        : '0px 2px 10px rgba(77, 64, 55, 0.06)',
-    },
-    default: {},
-  }) as ViewStyle;
+  return isDark ? CARD_SHADOW_DARK : CARD_SHADOW_LIGHT;
 }
 
+const DOCK_SHADOW_LIGHT: ViewStyle = Platform.select({
+  ios: {
+    shadowColor: '#4D4037',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+  },
+  android: { elevation: 6 },
+  web: { boxShadow: '0px -4px 16px rgba(77, 64, 55, 0.07)' },
+  default: {},
+}) as ViewStyle;
+
+const DOCK_SHADOW_DARK: ViewStyle = Platform.select({
+  ios: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+  },
+  android: { elevation: 6 },
+  web: { boxShadow: '0px -4px 16px rgba(0, 0, 0, 0.32)' },
+  default: {},
+}) as ViewStyle;
+
 export function getDockedBarShadow(isDark: boolean): ViewStyle {
-  return Platform.select({
-    ios: {
-      shadowColor: isDark ? '#000000' : '#4D4037',
-      shadowOffset: { width: 0, height: -2 },
-      shadowOpacity: isDark ? 0.35 : 0.08,
-      shadowRadius: 12,
-    },
-    android: { elevation: 6 },
-    web: {
-      boxShadow: isDark
-        ? '0px -4px 16px rgba(0, 0, 0, 0.32)'
-        : '0px -4px 16px rgba(77, 64, 55, 0.07)',
-    },
-    default: {},
-  }) as ViewStyle;
+  return isDark ? DOCK_SHADOW_DARK : DOCK_SHADOW_LIGHT;
 }
 
 export const NavigationThemes: { light: Theme; dark: Theme } = {
