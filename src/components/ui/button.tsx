@@ -1,15 +1,14 @@
 import { SymbolView } from 'expo-symbols';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, type PressableProps, type ViewStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import type { SymbolName } from '@/components/ui/types';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'icon';
 export type ButtonSize = 'sm' | 'md' | 'lg';
-
-type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
 export type ButtonProps = Omit<PressableProps, 'style' | 'children'> & {
   label?: string;

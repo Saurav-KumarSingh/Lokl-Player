@@ -1,40 +1,52 @@
-import {
-  NunitoSans_600SemiBold,
-  NunitoSans_700Bold,
-  NunitoSans_800ExtraBold,
-} from '@expo-google-fonts/nunito-sans';
-import {
-  OpenSans_400Regular,
-  OpenSans_600SemiBold,
-} from '@expo-google-fonts/open-sans';
-import { SourceCodePro_500Medium } from '@expo-google-fonts/source-code-pro';
+import { NunitoSans_600SemiBold } from '@expo-google-fonts/nunito-sans/600SemiBold';
+import { NunitoSans_700Bold } from '@expo-google-fonts/nunito-sans/700Bold';
+import { NunitoSans_800ExtraBold } from '@expo-google-fonts/nunito-sans/800ExtraBold';
+import { OpenSans_400Regular } from '@expo-google-fonts/open-sans/400Regular';
+import { OpenSans_600SemiBold } from '@expo-google-fonts/open-sans/600SemiBold';
+import { SourceCodePro_500Medium } from '@expo-google-fonts/source-code-pro/500Medium';
 import { useFonts } from 'expo-font';
-import { ThemeProvider } from 'expo-router';
+import { Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform, useColorScheme } from 'react-native';
+import { Platform } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
 import { NavigationThemes } from '@/constants/theme';
+import { AppProvider, useAppTheme } from '@/context/app-context';
 
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const [fontsLoaded, fontError] = useFonts({
-    NunitoSans_600SemiBold,
-    NunitoSans_700Bold,
-    NunitoSans_800ExtraBold,
-    OpenSans_400Regular,
-    OpenSans_600SemiBold,
-    SourceCodePro_500Medium,
-  });
+const FONT_ASSETS = {
+  NunitoSans_600SemiBold,
+  NunitoSans_700Bold,
+  NunitoSans_800ExtraBold,
+  OpenSans_400Regular,
+  OpenSans_600SemiBold,
+  SourceCodePro_500Medium,
+};
+
+function RootNavigator() {
+  const { themeMode } = useAppTheme();
+  const isDark = themeMode === 'dark';
+
+  return (
+    <ThemeProvider value={isDark ? NavigationThemes.dark : NavigationThemes.light}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <AnimatedSplashOverlay />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
 
   useEffect(() => {
     if (fontError || (fontsLoaded && Platform.OS === 'web')) {
-      SplashScreen.hideAsync();
+      SplashScreen.hideAsync().catch(() => {});
     }
   }, [fontsLoaded, fontError]);
 
@@ -43,10 +55,8 @@ export default function TabLayout() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? NavigationThemes.dark : NavigationThemes.light}>
-      <StatusBar style="auto" />
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <AppProvider>
+      <RootNavigator />
+    </AppProvider>
   );
 }

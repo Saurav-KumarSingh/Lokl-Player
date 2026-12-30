@@ -53,12 +53,6 @@ export const Colors = {
     inverseSurface: '#29221E',
     inverseOnSurface: '#F7F3EE',
     inversePrimary: '#C3A78D',
-    // Convenient semantic aliases
-    text: '#4D4037',
-    textSecondary: '#675C54',
-    backgroundElement: '#F2ECE4',
-    backgroundSelected: '#EAE2D8',
-    accent: '#745942',
   },
   dark: {
     ...BrandColors,
@@ -96,16 +90,9 @@ export const Colors = {
     inverseSurface: '#F7F3EE',
     inverseOnSurface: '#29221E',
     inversePrimary: '#745942',
-    // Convenient semantic aliases
-    text: '#F3EDE7',
-    textSecondary: '#CBBFB5',
-    backgroundElement: '#29221E',
-    backgroundSelected: '#3C322C',
-    accent: '#C3A78D',
   },
 } as const;
 
-export type ThemePalette = (typeof Colors)['light'] | (typeof Colors)['dark'];
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const FontFamilies = {
@@ -116,30 +103,6 @@ export const FontFamilies = {
   openSansSemiBold: 'OpenSans_600SemiBold',
   sourceCodeMedium: 'SourceCodePro_500Medium',
 } as const;
-
-export const Fonts = Platform.select({
-  ios: {
-    sans: FontFamilies.openSansRegular,
-    display: FontFamilies.nunitoBold,
-    serif: 'ui-serif',
-    rounded: FontFamilies.nunitoSemiBold,
-    mono: FontFamilies.sourceCodeMedium,
-  },
-  default: {
-    sans: FontFamilies.openSansRegular,
-    display: FontFamilies.nunitoBold,
-    serif: 'serif',
-    rounded: FontFamilies.nunitoSemiBold,
-    mono: FontFamilies.sourceCodeMedium,
-  },
-  web: {
-    sans: 'var(--font-body)',
-    display: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-display)',
-    mono: 'var(--font-mono)',
-  },
-});
 
 export const Typography = {
   displayLg: {
@@ -244,7 +207,6 @@ export const Typography = {
 export type TypographyVariant = keyof typeof Typography;
 
 export const Spacing = {
-  // Design system tokens
   gutterXs: 4,
   gutterSm: 8,
   gutterMd: 12,
@@ -252,19 +214,10 @@ export const Spacing = {
   gutterXl: 24,
   section: 28,
   pageMargin: 16,
-  // Scale aliases
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
 } as const;
 
 export const Radii = {
   sm: 6,
-  default: 10,
   md: 10,
   lg: 14,
   xl: 20,
@@ -272,20 +225,9 @@ export const Radii = {
 } as const;
 
 export const Motion = {
-  stateChange: {
-    duration: 100,
-    delay: 0,
-  },
-  surfaceEnter: {
-    duration: 220,
-    delay: 0,
-    bezier: [0.2, 0, 0, 1] as const,
-  },
-  surfaceExit: {
-    duration: 150,
-    delay: 0,
-    bezier: [0.3, 0, 1, 1] as const,
-  },
+  stateChange: { duration: 100 },
+  surfaceEnter: { duration: 220 },
+  surfaceExit: { duration: 150 },
 } as const;
 
 export function getCardShadow(isDark: boolean): ViewStyle {
@@ -296,9 +238,7 @@ export function getCardShadow(isDark: boolean): ViewStyle {
       shadowOpacity: isDark ? 0.28 : 0.06,
       shadowRadius: 8,
     },
-    android: {
-      elevation: isDark ? 2 : 1,
-    },
+    android: { elevation: isDark ? 2 : 1 },
     web: {
       boxShadow: isDark
         ? '0px 2px 10px rgba(0, 0, 0, 0.28)'
@@ -316,9 +256,7 @@ export function getDockedBarShadow(isDark: boolean): ViewStyle {
       shadowOpacity: isDark ? 0.35 : 0.08,
       shadowRadius: 12,
     },
-    android: {
-      elevation: 6,
-    },
+    android: { elevation: 6 },
     web: {
       boxShadow: isDark
         ? '0px -4px 16px rgba(0, 0, 0, 0.32)'
@@ -356,6 +294,3 @@ export const NavigationThemes: { light: Theme; dark: Theme } = {
     },
   },
 };
-
-export const BottomTabInset = Platform.select({ ios: 56, android: 80 }) ?? 0;
-export const MaxContentWidth = 840;

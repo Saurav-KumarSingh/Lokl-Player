@@ -1,12 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import type { SymbolName } from '@/components/ui/types';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-
-type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
 export type ChipProps = {
   label: string;
