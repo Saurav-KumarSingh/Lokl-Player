@@ -1,29 +1,24 @@
-import { version } from 'expo/package.json';
 import { Image } from 'expo-image';
-import { useColorScheme, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
 
 import { Spacing } from '@/constants/theme';
+import { version } from '../../package.json';
 
 export function WebBadge() {
-  const scheme = useColorScheme();
-
   return (
-    <ThemedView style={styles.container}>
+    <View style={styles.container}>
+      <View style={styles.brandRow}>
+        <Image source={require('@/assets/images/favicon.png')} style={styles.icon} />
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          Lokl Player
+        </ThemedText>
+      </View>
       <ThemedText type="code" themeColor="textSecondary" style={styles.versionText}>
         v{version}
       </ThemedText>
-      <Image
-        source={
-          scheme === 'dark'
-            ? require('@/assets/images/expo-badge-white.png')
-            : require('@/assets/images/expo-badge.png')
-        }
-        style={styles.badgeImage}
-      />
-    </ThemedView>
+    </View>
   );
 }
 
@@ -31,13 +26,19 @@ const styles = StyleSheet.create({
   container: {
     padding: Spacing.five,
     alignItems: 'center',
+    gap: Spacing.one,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
+  },
+  icon: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
   },
   versionText: {
     textAlign: 'center',
-  },
-  badgeImage: {
-    width: 123,
-    aspectRatio: 123 / 24,
   },
 });
