@@ -10,6 +10,12 @@ import { useTheme } from '@/hooks/use-theme';
 import type { TrackItem } from '@/types/media';
 
 const TRACK_ROW_HEIGHT = 64;
+const trackKeyExtractor = (item: TrackItem) => item.id;
+const trackItemLayout = (_data: ArrayLike<TrackItem> | null | undefined, index: number) => ({
+  length: TRACK_ROW_HEIGHT,
+  offset: TRACK_ROW_HEIGHT * index,
+  index,
+});
 
 export default function MusicScreen() {
   const theme = useTheme();
@@ -168,15 +174,11 @@ export default function MusicScreen() {
         filteredTracks.length === 0 && styles.emptyListGrow,
       ]}
       data={filteredTracks}
-      keyExtractor={(item) => item.id}
+      keyExtractor={trackKeyExtractor}
       ListHeaderComponent={renderHeader}
       ListEmptyComponent={renderEmpty}
       renderItem={renderTrack}
-      getItemLayout={(_, index) => ({
-        length: TRACK_ROW_HEIGHT,
-        offset: TRACK_ROW_HEIGHT * index,
-        index,
-      })}
+      getItemLayout={trackItemLayout}
       initialNumToRender={12}
       maxToRenderPerBatch={12}
       windowSize={5}

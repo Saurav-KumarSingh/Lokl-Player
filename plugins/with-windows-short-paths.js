@@ -45,6 +45,13 @@ module.exports = function withWindowsShortPaths(config) {
   return withAppBuildGradle(config, (cfg) => {
     let contents = cfg.modResults.contents;
 
+    if (!contents.includes('localeFilters') && contents.includes('ignoreAssetsPattern')) {
+      contents = contents.replace(
+        /(ignoreAssetsPattern\s+.*)/,
+        `$1\n        localeFilters += ["en"]`
+      );
+    }
+
     if (!contents.includes('buildStagingDirectory') && contents.includes('androidResources {')) {
       contents = contents.replace(
         /(\s*androidResources\s*\{[\s\S]*?\n\s*\})/,

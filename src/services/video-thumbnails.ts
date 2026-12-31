@@ -9,11 +9,14 @@ type QueueJob = {
   key: string;
   uri: string;
   timeSec: number;
+  subscribers: number;
   cancelled: boolean;
+  promise: Promise<VideoThumbnail | null>;
   resolve: (thumb: VideoThumbnail | null) => void;
 };
 
 const cache = new Map<string, VideoThumbnail | null>();
+const inFlight = new Map<string, QueueJob>();
 const queue: QueueJob[] = [];
 let running = false;
 
@@ -46,11 +49,13 @@ async function processQueue() {
     const job = queue.shift();
     if (!job) continue;
     if (job.cancelled) {
+      inFlight.delete(job.key);
       job.resolve(null);
       continue;
     }
 
     if (cache.has(job.key)) {
+      inFlight.delete(job.key);
       job.resolve(cache.get(job.key) ?? null);
       continue;
     }
@@ -69,6 +74,7 @@ async function processQueue() {
       setCache(job.key, null);
       job.resolve(null);
     } finally {
+      inFlight.delete(job.key);
       try {
         player?.release();
       } catch {
@@ -94,23 +100,38 @@ export function requestVideoThumbnail(
     return { promise: Promise.resolve(cache.get(key) ?? null), cancel: () => {} };
   }
 
-  let jobRef: QueueJob | null = null;
-  const promise = new Promise<VideoThumbnail | null>((resolve) => {
-    const job: QueueJob = { key, uri, timeSec, cancelled: false, resolve };
-    jobRef = job;
+  // Deduplicate concurrent requests for the same frame (e.g., Continue Watching + grid card).
+  let job = inFlight.get(key);
+  if (job) {
+    job.subscribers += 1;
+  } else {
+    let resolveFn!: (thumb: VideoThumbnail | null) => void;
+    const promise = new Promise<VideoThumbnail | null>((resolve) => {
+      resolveFn = resolve;
+    });
+    job = { key, uri, timeSec, subscribers: 1, cancelled: false, promise, resolve: resolveFn };
+    inFlight.set(key, job);
     queue.push(job);
     processQueue().catch(() => {});
-  });
+  }
+
+  const activeJob = job;
+  let didCancel = false;
 
   return {
-    promise,
+    promise: activeJob.promise,
     cancel: () => {
-      if (!jobRef) return;
-      jobRef.cancelled = true;
-      const idx = queue.indexOf(jobRef);
+      if (didCancel) return;
+      didCancel = true;
+      activeJob.subscribers -= 1;
+      if (activeJob.subscribers > 0) return;
+
+      activeJob.cancelled = true;
+      const idx = queue.indexOf(activeJob);
       if (idx !== -1) {
         queue.splice(idx, 1);
-        jobRef.resolve(null);
+        inFlight.delete(activeJob.key);
+        activeJob.resolve(null);
       }
     },
   };

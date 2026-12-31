@@ -14,6 +14,7 @@ import { formatDuration, type VideoItem } from '@/types/media';
 type FormatFilter = 'ALL' | 'MP4' | 'MKV' | 'MOV' | 'AVI' | 'WEBM';
 const FORMAT_FILTERS: readonly FormatFilter[] = ['ALL', 'MP4', 'MKV', 'MOV', 'AVI', 'WEBM'];
 const GRID_GAP = Spacing.gutterMd;
+const videoKeyExtractor = (item: VideoItem) => item.id;
 
 export default function VideoScreen() {
   const { width } = useWindowDimensions();
@@ -174,7 +175,7 @@ export default function VideoScreen() {
       columnWrapperStyle={styles.row}
       data={filteredVideos}
       numColumns={2}
-      keyExtractor={(item) => item.id}
+      keyExtractor={videoKeyExtractor}
       ListHeaderComponent={renderHeader}
       ListEmptyComponent={renderEmpty}
       renderItem={renderItem}

@@ -14,6 +14,8 @@ import { usePlaylists } from '@/context/playlist-context';
 import { useTheme } from '@/hooks/use-theme';
 import type { TrackItem } from '@/types/media';
 
+const trackKeyExtractor = (item: TrackItem) => item.id;
+
 export default function PlaylistDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -78,6 +80,15 @@ export default function PlaylistDetailScreen() {
     await deletePlaylist(playlist.id);
     router.back();
   }, [playlist, deletePlaylist]);
+
+  const handleOpenPicker = useCallback(() => {
+    setPickerQuery('');
+    setPickerOpen(true);
+  }, []);
+
+  const handleClosePicker = useCallback(() => {
+    setPickerOpen(false);
+  }, []);
 
   const handlePlay = useCallback(
     (track: TrackItem) => {
@@ -169,16 +180,13 @@ export default function PlaylistDetailScreen() {
           size="sm"
           variant="primary"
           icon={{ ios: 'plus', android: 'add', web: 'add' }}
-          onPress={() => {
-            setPickerQuery('');
-            setPickerOpen(true);
-          }}
+          onPress={handleOpenPicker}
         />
       </View>
 
       <FlatList
         data={playlistTracks}
-        keyExtractor={(item) => item.id}
+        keyExtractor={trackKeyExtractor}
         contentContainerStyle={[
           styles.listContent,
           playlistTracks.length === 0 && styles.emptyGrow,
@@ -200,10 +208,7 @@ export default function PlaylistDetailScreen() {
                 size="sm"
                 variant="primary"
                 icon={{ ios: 'plus', android: 'add', web: 'add' }}
-                onPress={() => {
-                  setPickerQuery('');
-                  setPickerOpen(true);
-                }}
+                onPress={handleOpenPicker}
               />
             }
           />
@@ -268,7 +273,7 @@ export default function PlaylistDetailScreen() {
         visible={pickerOpen}
         transparent
         animationType="slide"
-        onRequestClose={() => setPickerOpen(false)}>
+        onRequestClose={handleClosePicker}>
         <View style={styles.modalBackdrop}>
           <Card
             padded={false}
@@ -280,7 +285,7 @@ export default function PlaylistDetailScreen() {
                 label={strings.playlist.done}
                 size="sm"
                 variant="primary"
-                onPress={() => setPickerOpen(false)}
+                onPress={handleClosePicker}
               />
             </View>
 
@@ -304,7 +309,7 @@ export default function PlaylistDetailScreen() {
 
             <FlatList
               data={filteredLibraryTracks}
-              keyExtractor={(item) => item.id}
+              keyExtractor={trackKeyExtractor}
               contentContainerStyle={[
                 styles.pickerList,
                 filteredLibraryTracks.length === 0 && styles.emptyGrow,

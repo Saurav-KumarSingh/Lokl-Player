@@ -11,7 +11,7 @@ import {
   type VideoContentFit,
   type VideoPlayer,
 } from 'expo-video';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -38,10 +38,27 @@ const PLAYER_COLORS = Colors.dark;
 const GLASS_BG = 'rgba(41, 34, 30, 0.65)';
 const OVERLAY_BADGE_BG = 'rgba(23, 19, 17, 0.8)';
 
+// Tuned for local progressive files: fast start/seek resume with bounded native buffer memory.
+const LOCAL_BUFFER_OPTIONS = {
+  preferredForwardBufferDuration: 15,
+  minBufferForPlayback: 0.25,
+  maxBufferBytes: 16 * 1024 * 1024,
+  prioritizeTimeOverSizeThreshold: false,
+} as const;
+
+const LOCAL_SEEK_TOLERANCE = {
+  toleranceBefore: 0.5,
+  toleranceAfter: 0.5,
+} as const;
+
 const ASPECT_CYCLE: readonly VideoContentFit[] = ['contain', 'cover', 'fill'];
 const SPEED_OPTIONS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
+const SKIP_SECONDS = 10;
+
 const ICON_BACK = { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' } as const;
+const ICON_REPLAY_10 = { ios: 'gobackward.10', android: 'replay_10', web: 'replay_10' } as const;
+const ICON_FORWARD_10 = { ios: 'goforward.10', android: 'forward_10', web: 'forward_10' } as const;
 const ICON_ROTATE = { ios: 'rotate.right', android: 'screen_rotation', web: 'screen_rotation' } as const;
 const ICON_MUTE = { ios: 'speaker.slash.fill', android: 'volume_off', web: 'volume_off' } as const;
 const ICON_UNMUTE = { ios: 'speaker.wave.2.fill', android: 'volume_up', web: 'volume_up' } as const;
@@ -101,10 +118,6 @@ function setPlayerAudioTrack(player: VideoPlayer, track: AudioTrack | null) {
   player.audioTrack = track;
 }
 
-function setPlayerScrubbing(player: VideoPlayer, enabled: boolean) {
-  player.scrubbingModeOptions = { scrubbingModeEnabled: enabled };
-}
-
 const ControlCircle = memo(function ControlCircle({
   icon,
   label,
@@ -125,28 +138,59 @@ const ControlCircle = memo(function ControlCircle({
   );
 });
 
+interface PlayerScrubberHandle {
+  notifySeek: (targetSec: number) => void;
+}
+
 /**
  * Isolated scrubber & timestamp bar: subscribes to `timeUpdate` locally so
  * VideoView, Header, Controls, and the Options modal do zero re-renders per tick.
  */
 const PlayerScrubberBar = memo(function PlayerScrubberBar({
+  ref,
   player,
   initialTimeSec,
   initialDurationSec,
   onScrubActiveChange,
 }: {
+  ref?: Ref<PlayerScrubberHandle>;
   player: VideoPlayer;
   initialTimeSec: number;
   initialDurationSec: number;
   onScrubActiveChange: (active: boolean) => void;
 }) {
   const trackWidthRef = useRef(0);
-  const [currentTimeSec, setCurrentTimeSec] = useState(initialTimeSec);
-  const [durationSec, setDurationSec] = useState(initialDurationSec);
+  const seekGuardUntilRef = useRef(0);
+  const isDraggingRef = useRef(false);
+
+  const [currentTimeSec, setCurrentTimeSec] = useState(() => {
+    const live = player.currentTime;
+    return live > 0 ? live : initialTimeSec;
+  });
+  const [durationSec, setDurationSec] = useState(() => {
+    const live = player.duration;
+    return live > 0 ? live : initialDurationSec;
+  });
   const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      notifySeek(targetSec: number) {
+        seekGuardUntilRef.current = Date.now() + 800;
+        setCurrentTimeSec(targetSec);
+        if (player.duration > 0) {
+          setDurationSec(player.duration);
+        }
+      },
+    }),
+    [player]
+  );
 
   useEffect(() => {
     const timeSub = player.addListener('timeUpdate', ({ currentTime }) => {
+      if (isDraggingRef.current) return;
+      if (Date.now() < seekGuardUntilRef.current) return;
       setCurrentTimeSec(currentTime);
       if (player.duration > 0) {
         setDurationSec(player.duration);
@@ -157,16 +201,16 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
         setDurationSec(duration);
       }
     });
+    const endSub = player.addListener('playToEnd', () => {
+      if (player.duration > 0) {
+        setCurrentTimeSec(player.duration);
+        setDurationSec(player.duration);
+      }
+    });
     return () => {
       timeSub.remove();
       sourceSub.remove();
-    };
-  }, [player]);
-
-  // Ensure scrubbing mode is disabled if the scrubber unmounts mid-drag.
-  useEffect(() => {
-    return () => {
-      setPlayerScrubbing(player, false);
+      endSub.remove();
     };
   }, [player]);
 
@@ -182,11 +226,11 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
 
   const handleGrant = useCallback(
     (evt: GestureResponderEvent) => {
+      isDraggingRef.current = true;
       onScrubActiveChange(true);
-      setPlayerScrubbing(player, true);
       setScrubRatio(computeRatio(evt));
     },
-    [computeRatio, onScrubActiveChange, player]
+    [computeRatio, onScrubActiveChange]
   );
 
   const handleMove = useCallback(
@@ -199,23 +243,28 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
   const handleRelease = useCallback(
     (evt: GestureResponderEvent) => {
       const ratio = computeRatio(evt);
+      isDraggingRef.current = false;
       setScrubRatio(null);
       onScrubActiveChange(false);
-      if (durationSec > 0) {
-        const targetSec = ratio * durationSec;
+
+      const effectiveDuration = durationSec > 0 ? durationSec : player.duration;
+      if (effectiveDuration > 0) {
+        const targetSec = ratio * effectiveDuration;
+        // Ignore stale pre-seek timeUpdate ticks for 800ms so the bar doesn't bounce back.
+        seekGuardUntilRef.current = Date.now() + 800;
         setCurrentTimeSec(targetSec);
+        if (durationSec <= 0) setDurationSec(effectiveDuration);
         seekPlayer(player, targetSec);
       }
-      setPlayerScrubbing(player, false);
     },
     [computeRatio, durationSec, onScrubActiveChange, player]
   );
 
   const handleTerminate = useCallback(() => {
+    isDraggingRef.current = false;
     setScrubRatio(null);
     onScrubActiveChange(false);
-    setPlayerScrubbing(player, false);
-  }, [onScrubActiveChange, player]);
+  }, [onScrubActiveChange]);
 
   const displayTimeSec =
     scrubRatio !== null && durationSec > 0 ? scrubRatio * durationSec : currentTimeSec;
@@ -225,7 +274,7 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
       : durationSec > 0
         ? Math.min(1, Math.max(0, currentTimeSec / durationSec))
         : 0;
-  const pct = Math.min(100, Math.max(0, progress * 100));
+  const pct = Math.round(Math.min(100, Math.max(0, progress * 100)) * 10) / 10;
 
   return (
     <View style={styles.scrubberSection}>
@@ -238,7 +287,8 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
         onResponderRelease={handleRelease}
         onResponderTerminate={handleTerminate}
         style={styles.scrubberTouch}>
-        <View style={styles.scrubberTrack}>
+        {/* pointerEvents="none" ensures locationX is always relative to scrubberTouch on Android. */}
+        <View style={styles.scrubberTrack} pointerEvents="none">
           <View style={[styles.scrubberFill, { width: `${pct}%` }]} />
           <View style={[styles.scrubberThumb, { left: `${pct}%` }]} />
         </View>
@@ -263,15 +313,18 @@ function VideoPlayerStage({
 }: {
   record: MediaRecord;
   autoResume: boolean;
-  onSavePosition: (id: string, positionMs: number) => Promise<void>;
+  onSavePosition: (id: string, positionMs: number, syncUi?: boolean) => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const strings = useStrings();
   const videoViewRef = useRef<VideoView | null>(null);
+  const scrubberRef = useRef<PlayerScrubberHandle | null>(null);
+  const lastSeekRef = useRef<{ targetSec: number; untilMs: number }>({ targetSec: 0, untilMs: 0 });
   const lastSavedSecRef = useRef(-1);
   const endedRef = useRef(false);
+  const savedOnExitRef = useRef(false);
   const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -280,34 +333,29 @@ function VideoPlayerStage({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [hintBadge, setHintBadge] = useState<string | null>(null);
-  const [landscapeHudVisible, setLandscapeHudVisible] = useState(true);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [hudActivitySeq, setHudActivitySeq] = useState(0);
+  const [hasFirstFrame, setHasFirstFrame] = useState(false);
 
   const initialTimeSec =
     autoResume && record.lastPositionMs > 3000 ? record.lastPositionMs / 1000 : 0;
   const initialDurationSec = record.durationMs > 0 ? record.durationMs / 1000 : 0;
 
-  const player = useVideoPlayer(
-    { uri: record.uri, contentType: 'progressive' },
-    (instance) => {
-      instance.timeUpdateEventInterval = 1;
-      instance.loop = false;
-      // Local file buffer tuning: lower RAM (6s / 16MB vs 20s default) and faster startup/seek resume.
-      instance.bufferOptions = {
-        preferredForwardBufferDuration: 6,
-        minBufferForPlayback: 0.5,
-        maxBufferBytes: 16 * 1024 * 1024,
-        prioritizeTimeOverSizeThreshold: false,
-      };
-      instance.seekTolerance = {
-        toleranceBefore: 0.5,
-        toleranceAfter: 0.5,
-      };
-      if (initialTimeSec > 0) {
-        instance.currentTime = initialTimeSec;
-      }
-      instance.play();
-    }
+  const videoSource = useMemo(
+    () => ({ uri: record.uri, contentType: 'progressive' as const }),
+    [record.uri]
   );
+
+  const player = useVideoPlayer(videoSource, (instance) => {
+    instance.bufferOptions = LOCAL_BUFFER_OPTIONS;
+    instance.seekTolerance = LOCAL_SEEK_TOLERANCE;
+    instance.timeUpdateEventInterval = 0.5;
+    instance.loop = false;
+    if (initialTimeSec > 0) {
+      instance.currentTime = initialTimeSec;
+    }
+    instance.play();
+  });
 
   const { status, error } = useEvent(player, 'statusChange', {
     status: player.status,
@@ -342,19 +390,19 @@ function VideoPlayerStage({
     }, 1400);
   }, []);
 
-  // Auto-hide floating HUD after 3.5s when playing in landscape.
+  // Auto-hide floating controls after 3.5s while playing (center cluster in portrait, full HUD in landscape).
   useEffect(() => {
-    if (!isLandscape || !isPlaying || optionsOpen || isScrubbing || !landscapeHudVisible) {
+    if (!isPlaying || optionsOpen || isScrubbing || !controlsVisible) {
       if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
       return;
     }
     hudTimerRef.current = setTimeout(() => {
-      setLandscapeHudVisible(false);
+      setControlsVisible(false);
     }, 3500);
     return () => {
       if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
     };
-  }, [isLandscape, isPlaying, optionsOpen, isScrubbing, landscapeHudVisible]);
+  }, [isPlaying, optionsOpen, isScrubbing, controlsVisible, hudActivitySeq]);
 
   // Restore portrait orientation whenever leaving the player screen.
   useEffect(() => {
@@ -367,9 +415,11 @@ function VideoPlayerStage({
     };
   }, []);
 
-  // Persist playback position every 5s, reset on playToEnd, and save cleanly on unmount.
+  // Persist playback position every 5s, reset on playToEnd, and save once on exit/unmount.
   useEffect(() => {
     const persistFinalPosition = () => {
+      if (savedOnExitRef.current) return;
+      savedOnExitRef.current = true;
       const durationMs = Math.floor((player.duration || 0) * 1000);
       const finalMs = Math.floor((player.currentTime || 0) * 1000);
       if (endedRef.current || (durationMs > 0 && finalMs >= durationMs - 2000)) {
@@ -388,7 +438,7 @@ function VideoPlayerStage({
         lastSavedSecRef.current = rounded;
         const durationSec = player.duration || 0;
         if (!(durationSec > 0 && currentTime >= durationSec - 2)) {
-          onSavePosition(record.id, rounded * 1000).catch(() => {});
+          onSavePosition(record.id, rounded * 1000, false).catch(() => {});
         }
       }
     });
@@ -396,7 +446,7 @@ function VideoPlayerStage({
     const endSub = player.addListener('playToEnd', () => {
       endedRef.current = true;
       lastSavedSecRef.current = -1;
-      onSavePosition(record.id, 0).catch(() => {});
+      onSavePosition(record.id, 0, false).catch(() => {});
     });
 
     return () => {
@@ -407,12 +457,15 @@ function VideoPlayerStage({
   }, [player, record.id, onSavePosition]);
 
   const handleBack = useCallback(() => {
-    const durationMs = Math.floor((player.duration || 0) * 1000);
-    const finalMs = Math.floor((player.currentTime || 0) * 1000);
-    if (endedRef.current || (durationMs > 0 && finalMs >= durationMs - 2000)) {
-      onSavePosition(record.id, 0).catch(() => {});
-    } else if (finalMs > 1000) {
-      onSavePosition(record.id, finalMs).catch(() => {});
+    if (!savedOnExitRef.current) {
+      savedOnExitRef.current = true;
+      const durationMs = Math.floor((player.duration || 0) * 1000);
+      const finalMs = Math.floor((player.currentTime || 0) * 1000);
+      if (endedRef.current || (durationMs > 0 && finalMs >= durationMs - 2000)) {
+        onSavePosition(record.id, 0).catch(() => {});
+      } else if (finalMs > 1000) {
+        onSavePosition(record.id, finalMs).catch(() => {});
+      }
     }
     if (Platform.OS !== 'web' && isLandscape) {
       lockScreenOrientation(ORIENTATION_LOCK_PORTRAIT_UP);
@@ -421,23 +474,58 @@ function VideoPlayerStage({
   }, [player, record.id, onSavePosition, isLandscape]);
 
   const handleTogglePlay = useCallback(() => {
+    setControlsVisible(true);
+    setHudActivitySeq((n) => n + 1);
+    const effectiveTime =
+      Date.now() < lastSeekRef.current.untilMs ? lastSeekRef.current.targetSec : player.currentTime;
+    const effectiveDuration = player.duration > 0 ? player.duration : initialDurationSec;
     if (isPlaying) {
       player.pause();
-    } else if (endedRef.current || (player.duration > 0 && player.currentTime >= player.duration - 0.5)) {
+    } else if (
+      endedRef.current ||
+      (effectiveDuration > 0 && effectiveTime >= effectiveDuration - 0.5)
+    ) {
       endedRef.current = false;
+      lastSeekRef.current = { targetSec: 0, untilMs: Date.now() + 800 };
+      scrubberRef.current?.notifySeek(0);
       player.replay();
     } else {
       player.play();
     }
-  }, [player, isPlaying]);
+  }, [player, isPlaying, initialDurationSec]);
+
+  const handleSkipBy = useCallback(
+    (deltaSec: number) => {
+      const now = Date.now();
+      const baseSec = now < lastSeekRef.current.untilMs ? lastSeekRef.current.targetSec : player.currentTime;
+      const duration = player.duration > 0 ? player.duration : initialDurationSec;
+      const rawTarget = baseSec + deltaSec;
+      const target =
+        duration > 0 ? Math.min(duration, Math.max(0, rawTarget)) : Math.max(0, rawTarget);
+      if (endedRef.current && deltaSec < 0) {
+        endedRef.current = false;
+      }
+      lastSeekRef.current = { targetSec: target, untilMs: now + 800 };
+      seekPlayer(player, target);
+      scrubberRef.current?.notifySeek(target);
+      setControlsVisible(true);
+      setHudActivitySeq((n) => n + 1);
+      showHint(deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`);
+    },
+    [player, initialDurationSec, showHint]
+  );
+
+  const handleSkipBack = useCallback(() => {
+    handleSkipBy(-SKIP_SECONDS);
+  }, [handleSkipBy]);
+
+  const handleSkipForward = useCallback(() => {
+    handleSkipBy(SKIP_SECONDS);
+  }, [handleSkipBy]);
 
   const handleStagePress = useCallback(() => {
-    if (isLandscape) {
-      setLandscapeHudVisible((prev) => !prev);
-    } else {
-      handleTogglePlay();
-    }
-  }, [isLandscape, handleTogglePlay]);
+    setControlsVisible((prev) => !prev);
+  }, []);
 
   const handleToggleMute = useCallback(() => {
     const next = !muted;
@@ -463,7 +551,8 @@ function VideoPlayerStage({
   const handleToggleOrientation = useCallback(() => {
     if (Platform.OS === 'web') return;
     const nextLock = isLandscape ? ORIENTATION_LOCK_PORTRAIT_UP : ORIENTATION_LOCK_LANDSCAPE;
-    setLandscapeHudVisible(true);
+    setControlsVisible(true);
+    setHudActivitySeq((n) => n + 1);
     if (!lockScreenOrientation(nextLock)) {
       showHint('Rebuild app to enable rotation');
     }
@@ -502,6 +591,10 @@ function VideoPlayerStage({
     [player]
   );
 
+  const handleFirstFrame = useCallback(() => {
+    setHasFirstFrame(true);
+  }, []);
+
   const handleOpenPiP = useCallback(() => {
     setOptionsOpen(false);
     videoViewRef.current?.startPictureInPicture().catch(() => {});
@@ -514,7 +607,8 @@ function VideoPlayerStage({
     return 16 / 9;
   }, [record.width, record.height]);
 
-  const showHud = !isLandscape || landscapeHudVisible;
+  const showHud = !isLandscape || controlsVisible || !isPlaying;
+  const showCenterControls = status !== 'error' && hasFirstFrame && (controlsVisible || !isPlaying);
 
   return (
     <View style={[styles.container, isLandscape && styles.containerLandscape]}>
@@ -550,20 +644,22 @@ function VideoPlayerStage({
       <Pressable
         onPress={handleStagePress}
         style={[styles.stage, isLandscape && styles.stageLandscape]}>
-        <View style={[styles.viewport, isLandscape ? styles.viewportLandscape : { aspectRatio }]}>
+        <View
+          collapsable={false}
+          style={[styles.viewport, isLandscape ? styles.viewportLandscape : { aspectRatio }]}>
           <VideoView
             ref={videoViewRef}
             player={player}
             style={styles.video}
             contentFit={contentFit}
             surfaceType="surfaceView"
-            useExoShutter={false}
             nativeControls={false}
             allowsPictureInPicture
             startsPictureInPictureAutomatically={false}
+            onFirstFrameRender={handleFirstFrame}
           />
 
-          {status === 'loading' && (
+          {!hasFirstFrame && status === 'loading' && (
             <View style={styles.centerOverlay} pointerEvents="none">
               <ActivityIndicator size="large" color={PLAYER_COLORS.sand} />
             </View>
@@ -581,6 +677,43 @@ function VideoPlayerStage({
             </View>
           ) : null}
         </View>
+
+        {showCenterControls && (
+          <View style={styles.centerControlsOverlay} pointerEvents="box-none">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={strings.player.skipBack}
+              hitSlop={8}
+              onPress={handleSkipBack}
+              style={({ pressed }) => [styles.skipCircle, pressed && styles.controlPressed]}>
+              <SymbolView name={ICON_REPLAY_10} size={24} tintColor={PLAYER_COLORS.onSurface} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? strings.common.pause : strings.common.play}
+              onPress={handleTogglePlay}
+              style={({ pressed }) => [
+                styles.centerPlayHero,
+                pressed && styles.centerPlayHeroPressed,
+              ]}>
+              <SymbolView
+                name={isPlaying ? ICON_PAUSE : ICON_PLAY}
+                size={30}
+                tintColor={PLAYER_COLORS.onPrimary}
+              />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={strings.player.skipForward}
+              hitSlop={8}
+              onPress={handleSkipForward}
+              style={({ pressed }) => [styles.skipCircle, pressed && styles.controlPressed]}>
+              <SymbolView name={ICON_FORWARD_10} size={24} tintColor={PLAYER_COLORS.onSurface} />
+            </Pressable>
+          </View>
+        )}
       </Pressable>
 
       {/* Scrubber & Transport Controls (Inline in Portrait, Floating Scrim in Landscape) */}
@@ -599,6 +732,7 @@ function VideoPlayerStage({
               : { paddingBottom: Math.max(insets.bottom, 12) },
           ]}>
           <PlayerScrubberBar
+            ref={scrubberRef}
             player={player}
             initialTimeSec={initialTimeSec}
             initialDurationSec={initialDurationSec}
@@ -621,18 +755,6 @@ function VideoPlayerStage({
               label={muted ? strings.player.unmute : strings.player.mute}
               onPress={handleToggleMute}
             />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isPlaying ? strings.common.pause : strings.common.play}
-              onPress={handleTogglePlay}
-              style={({ pressed }) => [styles.playHero, pressed && styles.playHeroPressed]}>
-              <SymbolView
-                name={isPlaying ? ICON_PAUSE : ICON_PLAY}
-                size={24}
-                tintColor={PLAYER_COLORS.onPrimary}
-              />
-            </Pressable>
 
             <ControlCircle
               icon={ICON_ASPECT}
@@ -886,7 +1008,6 @@ const styles = StyleSheet.create({
   viewport: {
     width: '100%',
     maxHeight: '100%',
-    overflow: 'hidden',
     position: 'relative',
     backgroundColor: '#000000',
   },
@@ -972,6 +1093,47 @@ const styles = StyleSheet.create({
   timeText: {
     color: PLAYER_COLORS.onSurfaceVariant,
   },
+  centerControlsOverlay: {
+    ...StyleSheet.absoluteFill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  skipCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: GLASS_BG,
+    borderWidth: 1,
+    borderColor: PLAYER_COLORS.outlineVariant,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerPlayHero: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    overflow: 'hidden',
+    backgroundColor: PLAYER_COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+      },
+      android: { elevation: 6 },
+      default: {},
+    }),
+  },
+  centerPlayHeroPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.95 }],
+  },
   controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -991,29 +1153,6 @@ const styles = StyleSheet.create({
   },
   controlPressed: {
     opacity: 0.78,
-  },
-  playHero: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    overflow: 'hidden',
-    backgroundColor: PLAYER_COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 6,
-      },
-      android: { elevation: 4 },
-      default: {},
-    }),
-  },
-  playHeroPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.96 }],
   },
   loadingScreen: {
     flex: 1,

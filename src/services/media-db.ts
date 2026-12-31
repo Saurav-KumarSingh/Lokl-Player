@@ -74,6 +74,8 @@ async function getMediaDb(): Promise<SQLite.SQLiteDatabase | null> {
         await db.execAsync(`
           PRAGMA journal_mode = WAL;
           PRAGMA synchronous = NORMAL;
+          PRAGMA temp_store = MEMORY;
+          PRAGMA cache_size = -4000;
           CREATE TABLE IF NOT EXISTS media_items (
             id TEXT PRIMARY KEY NOT NULL,
             uri TEXT NOT NULL,
@@ -246,15 +248,10 @@ export async function upsertMediaItems(items: MediaRecord[]): Promise<void> {
   });
 }
 
-export async function pruneLibraryItems(keepIds: Set<string>): Promise<number> {
+export async function deleteLibraryItemsByIds(toDelete: string[]): Promise<number> {
+  if (toDelete.length === 0) return 0;
   const db = await getMediaDb();
   if (!db) return 0;
-
-  const existingRows = await db.getAllAsync<{ id: string }>(
-    `SELECT id FROM media_items WHERE source = 'library'`
-  );
-  const toDelete = existingRows.map((r) => r.id).filter((id) => !keepIds.has(id));
-  if (toDelete.length === 0) return 0;
 
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (let i = 0; i < toDelete.length; i += DELETE_CHUNK_SIZE) {

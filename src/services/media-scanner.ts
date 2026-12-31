@@ -2,8 +2,8 @@ import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 
 import {
+  deleteLibraryItemsByIds,
   getLibraryTimestamps,
-  pruneLibraryItems,
   upsertMediaItems,
 } from '@/services/media-db';
 import {
@@ -228,7 +228,13 @@ export async function scanDeviceMedia(): Promise<{
   if (changedRecords.length > 0) {
     await upsertMediaItems(changedRecords);
   }
-  const prunedCount = await pruneLibraryItems(seenIds);
+
+  // Reuse already-loaded timestamp keys to avoid a second full-table SELECT on every scan.
+  const staleIds: string[] = [];
+  for (const id of existingTimestamps.keys()) {
+    if (!seenIds.has(id)) staleIds.push(id);
+  }
+  const prunedCount = staleIds.length > 0 ? await deleteLibraryItemsByIds(staleIds) : 0;
 
   return {
     count: seenIds.size,

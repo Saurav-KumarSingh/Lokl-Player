@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import {
   Platform,
   Pressable,
@@ -20,6 +20,30 @@ import { groupPhotosByMonth, type PhotoItem } from '@/types/media';
 
 const COLUMNS = 3;
 const GRID_GAP = 10;
+
+const rowKeyExtractor = (row: PhotoItem[], idx: number) => row[0]?.id ?? `row-${idx}`;
+
+const PhotoTile = memo(function PhotoTile({
+  photo,
+  size,
+  onOpen,
+}: {
+  photo: PhotoItem;
+  size: number;
+  onOpen: (photo: PhotoItem) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => onOpen(photo)}
+      style={({ pressed }) => [
+        styles.tileWrap,
+        { width: size, height: size },
+        pressed && { opacity: 0.85 },
+      ]}>
+      <MediaImage source={photo.image} recyclingKey={photo.id} style={styles.tile} />
+    </Pressable>
+  );
+});
 
 type PhotoRowSection = {
   title: string;
@@ -146,16 +170,7 @@ export default function PhotosScreen() {
     ({ item: row }: { item: PhotoItem[] }) => (
       <View style={styles.row}>
         {row.map((photo) => (
-          <Pressable
-            key={photo.id}
-            onPress={() => handleOpenPhoto(photo)}
-            style={({ pressed }) => [
-              styles.tileWrap,
-              { width: tileSize, height: tileSize },
-              pressed && { opacity: 0.85 },
-            ]}>
-            <MediaImage source={photo.image} recyclingKey={photo.id} style={styles.tile} />
-          </Pressable>
+          <PhotoTile key={photo.id} photo={photo} size={tileSize} onOpen={handleOpenPhoto} />
         ))}
       </View>
     ),
@@ -170,7 +185,7 @@ export default function PhotosScreen() {
         sections.length === 0 && styles.emptyListGrow,
       ]}
       sections={sections}
-      keyExtractor={(row, idx) => row[0]?.id ?? `row-${idx}`}
+      keyExtractor={rowKeyExtractor}
       ListHeaderComponent={renderHeader}
       ListEmptyComponent={renderEmpty}
       renderSectionHeader={renderSectionHeader}

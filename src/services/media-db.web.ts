@@ -8,7 +8,7 @@ export async function getLibraryTimestamps(): Promise<Map<string, number>> {
 
 export async function upsertMediaItems(_items: MediaRecord[]): Promise<void> {}
 
-export async function pruneLibraryItems(_keepIds: Set<string>): Promise<number> {
+export async function deleteLibraryItemsByIds(_toDelete: string[]): Promise<number> {
   return 0;
 }
 

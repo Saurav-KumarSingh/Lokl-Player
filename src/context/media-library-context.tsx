@@ -48,7 +48,7 @@ type MediaLibraryContextValue = {
   continueWatching: VideoItem | null;
   scanLibrary: () => Promise<MediaPermissionState>;
   requestOrOpenAccess: () => Promise<void>;
-  saveVideoPosition: (id: string, positionMs: number) => Promise<void>;
+  saveVideoPosition: (id: string, positionMs: number, syncUi?: boolean) => Promise<void>;
   searchMedia: (query: string) => Promise<SearchResults>;
   getRecordById: (id: string) => Promise<MediaRecord | null>;
 };
@@ -56,48 +56,6 @@ type MediaLibraryContextValue = {
 const MediaLibraryContext = createContext<MediaLibraryContextValue | null>(null);
 
 const CHANGE_DEBOUNCE_MS = 1500;
-
-function partitionRecords(records: MediaRecord[]) {
-  const videoRecords: MediaRecord[] = [];
-  const trackRecords: MediaRecord[] = [];
-  const photoRecords: MediaRecord[] = [];
-  for (const r of records) {
-    if (r.kind === 'video') videoRecords.push(r);
-    else if (r.kind === 'audio') trackRecords.push(r);
-    else photoRecords.push(r);
-  }
-  return { videoRecords, trackRecords, photoRecords };
-}
-
-function filterRecordsInMemory(records: MediaRecord[], query: string): SearchResults {
-  const q = query.trim().toLowerCase();
-  if (!q) return { videos: [], tracks: [], photos: [] };
-
-  const videos: VideoItem[] = [];
-  const tracks: TrackItem[] = [];
-  const photos: PhotoItem[] = [];
-
-  for (const record of records) {
-    const haystack = [
-      record.title,
-      record.filename,
-      record.artist,
-      record.album,
-      record.folder,
-      record.format,
-    ]
-      .join(' ')
-      .toLowerCase();
-
-    if (!haystack.includes(q)) continue;
-
-    if (record.kind === 'video') videos.push(recordToVideo(record));
-    else if (record.kind === 'audio') tracks.push(recordToTrack(record));
-    else photos.push(recordToPhoto(record));
-  }
-
-  return { videos, tracks, photos };
-}
 
 export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   const [isScanning, setIsScanning] = useState(false);
@@ -113,13 +71,21 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
 
   const applyRecords = useCallback((loaded: MediaRecord[]) => {
     const index = new Map<string, MediaRecord>();
-    for (const r of loaded) index.set(r.id, r);
-    recordIndexRef.current = index;
+    const videoList: MediaRecord[] = [];
+    const trackList: MediaRecord[] = [];
+    const photoList: MediaRecord[] = [];
 
-    const parts = partitionRecords(loaded);
-    setVideoRecords(parts.videoRecords);
-    setTrackRecords(parts.trackRecords);
-    setPhotoRecords(parts.photoRecords);
+    for (const r of loaded) {
+      index.set(r.id, r);
+      if (r.kind === 'video') videoList.push(r);
+      else if (r.kind === 'audio') trackList.push(r);
+      else photoList.push(r);
+    }
+
+    recordIndexRef.current = index;
+    setVideoRecords(videoList);
+    setTrackRecords(trackList);
+    setPhotoRecords(photoList);
   }, []);
 
   const loadFromDb = useCallback(async () => {
@@ -128,7 +94,10 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   }, [applyRecords]);
 
   const scanLibrary = useCallback(
-    async (options?: { promptIfUndetermined?: boolean }): Promise<MediaPermissionState> => {
+    async (options?: {
+      promptIfUndetermined?: boolean;
+      silent?: boolean;
+    }): Promise<MediaPermissionState> => {
       if (Platform.OS === 'web') {
         if (mountedRef.current) setPermissionStatus('denied');
         return 'denied';
@@ -148,8 +117,9 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
         return currentPerm;
       }
 
+      const showSpinner = !(options?.silent ?? false);
       scanningRef.current = true;
-      if (mountedRef.current) setIsScanning(true);
+      if (showSpinner && mountedRef.current) setIsScanning(true);
       try {
         const result = await scanDeviceMedia();
         if (mountedRef.current) setPermissionStatus(result.permission);
@@ -162,7 +132,7 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
         return result.permission;
       } finally {
         scanningRef.current = false;
-        if (mountedRef.current) setIsScanning(false);
+        if (showSpinner && mountedRef.current) setIsScanning(false);
       }
     },
     [loadFromDb]
@@ -201,7 +171,7 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
 
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        scanLibrary({ promptIfUndetermined: false }).catch(() => {});
+        scanLibrary({ promptIfUndetermined: false, silent: true }).catch(() => {});
       }
     });
 
@@ -216,7 +186,7 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
     const sub = subscribeToMediaLibraryChanges(() => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        scanLibrary({ promptIfUndetermined: false }).catch(() => {});
+        scanLibrary({ promptIfUndetermined: false, silent: true }).catch(() => {});
       }, CHANGE_DEBOUNCE_MS);
     });
 
@@ -226,18 +196,23 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
     };
   }, [scanLibrary]);
 
-  const saveVideoPosition = useCallback(async (id: string, positionMs: number) => {
+  const saveVideoPosition = useCallback(async (id: string, positionMs: number, syncUi = true) => {
     const safeMs = Math.max(0, Math.floor(positionMs));
-    const playedAt = safeMs > 0 ? Date.now() : 0;
     const existing = recordIndexRef.current.get(id);
+    if (existing && existing.lastPositionMs === safeMs && (safeMs > 0 || existing.lastPlayedAt === 0)) {
+      return;
+    }
+    const playedAt = safeMs > 0 ? Date.now() : 0;
     if (existing) {
       recordIndexRef.current.set(id, { ...existing, lastPositionMs: safeMs, lastPlayedAt: playedAt });
     }
-    setVideoRecords((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, lastPositionMs: safeMs, lastPlayedAt: playedAt } : item
-      )
-    );
+    if (syncUi) {
+      setVideoRecords((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, lastPositionMs: safeMs, lastPlayedAt: playedAt } : item
+        )
+      );
+    }
     await updatePlaybackPosition(id, safeMs);
   }, []);
 
@@ -245,7 +220,24 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
     const trimmed = query.trim();
     if (!trimmed) return { videos: [], tracks: [], photos: [] };
     if (Platform.OS === 'web') {
-      return filterRecordsInMemory(Array.from(recordIndexRef.current.values()), trimmed);
+      const q = trimmed.toLowerCase();
+      const videos: VideoItem[] = [];
+      const tracks: TrackItem[] = [];
+      const photos: PhotoItem[] = [];
+      for (const record of recordIndexRef.current.values()) {
+        const matched =
+          record.title.toLowerCase().includes(q) ||
+          record.filename.toLowerCase().includes(q) ||
+          record.artist.toLowerCase().includes(q) ||
+          record.album.toLowerCase().includes(q) ||
+          record.folder.toLowerCase().includes(q) ||
+          record.format.toLowerCase().includes(q);
+        if (!matched) continue;
+        if (record.kind === 'video') videos.push(recordToVideo(record));
+        else if (record.kind === 'audio') tracks.push(recordToTrack(record));
+        else photos.push(recordToPhoto(record));
+      }
+      return { videos, tracks, photos };
     }
     return searchMediaInDb(trimmed);
   }, []);

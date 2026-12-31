@@ -125,7 +125,7 @@ export function SearchOverlay() {
                       { backgroundColor: theme.surfaceContainerHigh },
                     ]}>
                     {video.image ? (
-                      <MediaImage source={video.image} style={styles.thumb} />
+                      <MediaImage source={video.image} recyclingKey={video.id} style={styles.thumb} />
                     ) : (
                       <SymbolView
                         name={{ ios: 'film', android: 'movie', web: 'movie' }}
@@ -217,7 +217,7 @@ export function SearchOverlay() {
                     },
                     pressed && { backgroundColor: theme.surfaceContainerHigh },
                   ]}>
-                  <MediaImage source={photo.image} style={styles.iconTile} />
+                  <MediaImage source={photo.image} recyclingKey={photo.id} style={styles.iconTile} />
                   <View style={styles.meta}>
                     <ThemedText type="titleSm" numberOfLines={1}>
                       {photo.title}

@@ -46,7 +46,14 @@ export default function PhotoViewerScreen() {
       <StatusBar style="light" />
       <NavigationBar style="dark" />
 
-      <Image source={photo.image} contentFit="contain" style={styles.image} />
+      <Image
+        source={photo.image}
+        contentFit="contain"
+        cachePolicy="memory-disk"
+        transition={0}
+        recyclingKey={photo.id}
+        style={styles.image}
+      />
 
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 12) }]}>
         <Pressable

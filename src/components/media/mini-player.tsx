@@ -1,5 +1,6 @@
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MediaImage } from '@/components/media/media-image';
@@ -14,6 +15,10 @@ export const MiniPlayer = memo(function MiniPlayer() {
   const strings = useStrings();
   const { currentTrack, isPlaying, togglePlay, nextTrack } = usePlayback();
   const { elapsed, duration, progress } = usePlaybackProgress();
+
+  const handleOpenNowPlaying = useCallback(() => {
+    router.push('/now-playing');
+  }, []);
 
   if (!currentTrack) {
     return null;
@@ -34,33 +39,39 @@ export const MiniPlayer = memo(function MiniPlayer() {
       </View>
 
       <View style={styles.row}>
-        {currentTrack.image ? (
-          <MediaImage source={currentTrack.image} style={styles.art} />
-        ) : (
-          <View style={[styles.art, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
-            <SymbolView
-              name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
-              size={18}
-              tintColor={theme.primary}
-            />
-          </View>
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={strings.nowPlaying.title}
+          onPress={handleOpenNowPlaying}
+          style={({ pressed }) => [styles.trackTap, pressed && { opacity: 0.78 }]}>
+          {currentTrack.image ? (
+            <MediaImage source={currentTrack.image} style={styles.art} />
+          ) : (
+            <View style={[styles.art, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
+              <SymbolView
+                name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
+                size={18}
+                tintColor={theme.primary}
+              />
+            </View>
+          )}
 
-        <View style={styles.meta}>
-          <ThemedText type="titleSm" numberOfLines={1}>
-            {currentTrack.title}
-          </ThemedText>
-          <ThemedText
-            type="monoSm"
-            themeColor="onSurfaceVariant"
-            style={styles.subtitle}
-            numberOfLines={1}>
-            {formatString(strings.music.nowPlayingMeta, {
-              elapsed,
-              duration,
-            })}
-          </ThemedText>
-        </View>
+          <View style={styles.meta}>
+            <ThemedText type="titleSm" numberOfLines={1}>
+              {currentTrack.title}
+            </ThemedText>
+            <ThemedText
+              type="monoSm"
+              themeColor="onSurfaceVariant"
+              style={styles.subtitle}
+              numberOfLines={1}>
+              {formatString(strings.music.nowPlayingMeta, {
+                elapsed,
+                duration,
+              })}
+            </ThemedText>
+          </View>
+        </Pressable>
 
         <Pressable
           accessibilityRole="button"
@@ -117,6 +128,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.pageMargin,
     paddingVertical: 10,
+    gap: 10,
+  },
+  trackTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
   art: {

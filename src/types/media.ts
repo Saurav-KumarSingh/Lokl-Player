@@ -210,14 +210,35 @@ export function recordToPhoto(record: MediaRecord): PhotoItem {
   };
 }
 
-export function groupPhotosByMonth(photos: PhotoItem[]): PhotoGroup[] {
-  const sorted = [...photos].sort((a, b) => b.modifiedAt - a.modifiedAt);
-  const buckets = new Map<string, PhotoItem[]>();
+const MONTH_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+const MONTH_LABEL_CACHE = new Map<number, string>();
 
-  for (const photo of sorted) {
-    const timestamp = photo.modifiedAt > 0 ? photo.modifiedAt : Date.now();
-    const date = new Date(timestamp);
-    const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+function formatMonthLabel(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const key = date.getFullYear() * 12 + date.getMonth();
+  const cached = MONTH_LABEL_CACHE.get(key);
+  if (cached) return cached;
+  const label = MONTH_FORMATTER.format(date);
+  if (MONTH_LABEL_CACHE.size < 240) {
+    MONTH_LABEL_CACHE.set(key, label);
+  }
+  return label;
+}
+
+export function groupPhotosByMonth(photos: PhotoItem[]): PhotoGroup[] {
+  let isSorted = true;
+  for (let i = 1; i < photos.length; i += 1) {
+    if ((photos[i]?.modifiedAt ?? 0) > (photos[i - 1]?.modifiedAt ?? 0)) {
+      isSorted = false;
+      break;
+    }
+  }
+  const ordered = isSorted ? photos : [...photos].sort((a, b) => b.modifiedAt - a.modifiedAt);
+  const buckets = new Map<string, PhotoItem[]>();
+  const now = Date.now();
+
+  for (const photo of ordered) {
+    const label = formatMonthLabel(photo.modifiedAt > 0 ? photo.modifiedAt : now);
     const list = buckets.get(label);
     if (list) {
       list.push(photo);

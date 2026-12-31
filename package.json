@@ -43,5 +43,15 @@
     "web": "expo start --web",
     "lint": "expo lint"
   },
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "react-native-gesture-handler",
+        "react-native-reanimated",
+        "react-native-worklets",
+        "@expo/dom-webview"
+      ]
+    }
+  },
   "private": true
 }

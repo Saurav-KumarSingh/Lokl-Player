@@ -1,4 +1,4 @@
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import {
   createContext,
   useCallback,
@@ -18,6 +18,22 @@ import { useColorScheme as useSystemColorScheme } from '@/hooks/use-color-scheme
 import { formatDuration, type TrackItem } from '@/types/media';
 
 export type ThemeMode = 'light' | 'dark';
+export type RepeatMode = 'off' | 'all' | 'one';
+
+const AUDIO_SPEEDS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+function setAudioLoop(player: AudioPlayer, loop: boolean) {
+  player.loop = loop;
+}
+
+function applyAudioRate(player: AudioPlayer, rate: number) {
+  player.shouldCorrectPitch = true;
+  player.setPlaybackRate(rate, 'high');
+}
+
+function enablePitchCorrection(player: AudioPlayer) {
+  player.shouldCorrectPitch = true;
+}
 
 type ThemeContextValue = {
   themeMode: ThemeMode;
@@ -33,16 +49,28 @@ type LocaleContextValue = {
 type PlaybackContextValue = {
   currentTrack: TrackItem | null;
   isPlaying: boolean;
+  shuffleEnabled: boolean;
+  repeatMode: RepeatMode;
+  playbackRate: number;
+  favoriteIds: Set<string>;
   playTrack: (trackId: string, overrideTrack?: TrackItem) => void;
   togglePlay: () => void;
   nextTrack: () => void;
+  previousTrack: () => void;
   shuffleTrack: () => void;
+  seekTo: (seconds: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setPlaybackRate: (rate: number) => void;
+  toggleFavorite: (trackId: string) => void;
 };
 
 type PlaybackProgressContextValue = {
   elapsed: string;
   duration: string;
   progress: number;
+  positionSeconds: number;
+  durationSeconds: number;
 };
 
 type SearchContextValue = {
@@ -74,7 +102,14 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
   const status = useAudioPlayerStatus(player);
 
   const [activeTrack, setActiveTrack] = useState<TrackItem | null>(null);
+  const [shuffleEnabled, setShuffleEnabled] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
+  const [playbackRate, setPlaybackRateState] = useState(1);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set());
   const lastFinishedIdRef = useRef<string | null>(null);
+  const positionRef = useRef(0);
+  const playbackRateRef = useRef(1);
+  const repeatModeRef = useRef<RepeatMode>('all');
 
   useEffect(() => {
     setAudioModeAsync({
@@ -82,7 +117,14 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
       shouldPlayInBackground: backgroundAudio,
       interruptionMode: backgroundAudio ? 'doNotMixPersistent' : 'doNotMix',
     }).catch(() => {});
-  }, [backgroundAudio]);
+    if (Platform.OS !== 'web' && !backgroundAudio) {
+      try {
+        player.setActiveForLockScreen(false);
+      } catch {
+        // Ignore if player isn't active on lock screen
+      }
+    }
+  }, [backgroundAudio, player]);
 
   const currentTrack = useMemo(() => {
     if (!activeTrack) return tracks[0] ?? null;
@@ -93,8 +135,15 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
     (track: TrackItem) => {
       setActiveTrack(track);
       lastFinishedIdRef.current = null;
+      positionRef.current = 0;
       try {
         player.replace({ uri: track.uri, name: track.title });
+        setAudioLoop(player, repeatModeRef.current === 'one');
+        if (Math.abs(playbackRateRef.current - 1) > 0.01) {
+          applyAudioRate(player, playbackRateRef.current);
+        } else {
+          enablePitchCorrection(player);
+        }
         player.play();
 
         if (Platform.OS !== 'web' && backgroundAudio) {
@@ -129,7 +178,8 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     playingRef.current = status.playing;
     loadedRef.current = status.isLoaded;
-  }, [status.playing, status.isLoaded]);
+    positionRef.current = activeTrack ? Math.max(0, status.currentTime) : 0;
+  }, [status.playing, status.isLoaded, status.currentTime, activeTrack]);
 
   const togglePlay = useCallback(() => {
     if (!currentTrack) return;
@@ -142,12 +192,14 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
     }
   }, [currentTrack, activeTrack, player, loadAndPlayTrack]);
 
-  const nextTrack = useCallback(() => {
-    if (tracks.length === 0) return;
-    const idx = currentTrack ? tracks.findIndex((t) => t.id === currentTrack.id) : -1;
-    const next = tracks[(idx + 1) % tracks.length];
-    if (next) loadAndPlayTrack(next);
-  }, [tracks, currentTrack, loadAndPlayTrack]);
+  const seekTo = useCallback(
+    (seconds: number) => {
+      const safeSec = Math.max(0, seconds);
+      positionRef.current = safeSec;
+      player.seekTo(safeSec).catch(() => {});
+    },
+    [player]
+  );
 
   const shuffleTrack = useCallback(() => {
     if (tracks.length === 0) return;
@@ -162,39 +214,146 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
     if (next) loadAndPlayTrack(next);
   }, [tracks, currentTrack, loadAndPlayTrack]);
 
-  useEffect(() => {
-    if (status.didJustFinish && activeTrack && lastFinishedIdRef.current !== activeTrack.id) {
-      lastFinishedIdRef.current = activeTrack.id;
-      nextTrack();
+  const nextTrack = useCallback(() => {
+    if (tracks.length === 0) return;
+    if (shuffleEnabled && tracks.length > 1) {
+      shuffleTrack();
+      return;
     }
-  }, [status.didJustFinish, activeTrack, nextTrack]);
+    const idx = currentTrack ? tracks.findIndex((t) => t.id === currentTrack.id) : -1;
+    const next = tracks[(idx + 1) % tracks.length];
+    if (next) loadAndPlayTrack(next);
+  }, [tracks, currentTrack, shuffleEnabled, shuffleTrack, loadAndPlayTrack]);
+
+  const previousTrack = useCallback(() => {
+    if (tracks.length === 0) return;
+    if (activeTrack && positionRef.current > 3) {
+      seekTo(0);
+      return;
+    }
+    const idx = currentTrack ? tracks.findIndex((t) => t.id === currentTrack.id) : 0;
+    const prev = tracks[(idx - 1 + tracks.length) % tracks.length];
+    if (prev) loadAndPlayTrack(prev);
+  }, [tracks, activeTrack, currentTrack, seekTo, loadAndPlayTrack]);
+
+  const toggleShuffle = useCallback(() => {
+    setShuffleEnabled((prev) => !prev);
+  }, []);
+
+  const cycleRepeat = useCallback(() => {
+    setRepeatMode((prev) => {
+      const next: RepeatMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
+      repeatModeRef.current = next;
+      setAudioLoop(player, next === 'one');
+      return next;
+    });
+  }, [player]);
+
+  const setPlaybackRate = useCallback(
+    (rate: number) => {
+      const safeRate = AUDIO_SPEEDS.includes(rate) ? rate : 1;
+      playbackRateRef.current = safeRate;
+      setPlaybackRateState(safeRate);
+      try {
+        applyAudioRate(player, safeRate);
+      } catch {
+        // Ignore if player isn't ready yet; applied in loadAndPlayTrack
+      }
+    },
+    [player]
+  );
+
+  const toggleFavorite = useCallback((trackId: string) => {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(trackId)) next.delete(trackId);
+      else next.add(trackId);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!status.didJustFinish || !activeTrack || lastFinishedIdRef.current === activeTrack.id) {
+      return;
+    }
+    if (repeatMode === 'one') {
+      seekTo(0);
+      player.play();
+      return;
+    }
+    lastFinishedIdRef.current = activeTrack.id;
+    const idx = tracks.findIndex((t) => t.id === activeTrack.id);
+    const isLast = idx === tracks.length - 1;
+    if (repeatMode === 'off' && !shuffleEnabled && isLast) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      nextTrack();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [status.didJustFinish, activeTrack, repeatMode, shuffleEnabled, tracks, nextTrack, seekTo, player]);
 
   const durationSeconds =
     status.duration > 0 ? status.duration : (currentTrack?.durationMs ?? 0) / 1000;
   const positionSeconds = activeTrack ? Math.max(0, status.currentTime) : 0;
-  const progress =
-    durationSeconds > 0 ? Math.min(1, Math.max(0, positionSeconds / durationSeconds)) : 0;
+  const elapsed = formatDuration(positionSeconds * 1000);
+  const duration = formatDuration(durationSeconds * 1000);
+  const wholePositionSec = Math.floor(positionSeconds);
+  const progressPercent =
+    durationSeconds > 0
+      ? Math.round(Math.min(1, Math.max(0, positionSeconds / durationSeconds)) * 100)
+      : 0;
 
-  // Control context only changes when track or play/pause state changes (not every 500ms tick).
+  // Control context only changes when track or play/pause/mode state changes (not every 500ms tick).
   const playbackValue = useMemo<PlaybackContextValue>(
     () => ({
       currentTrack,
       isPlaying: status.playing,
+      shuffleEnabled,
+      repeatMode,
+      playbackRate,
+      favoriteIds,
       playTrack,
       togglePlay,
       nextTrack,
+      previousTrack,
       shuffleTrack,
+      seekTo,
+      toggleShuffle,
+      cycleRepeat,
+      setPlaybackRate,
+      toggleFavorite,
     }),
-    [currentTrack, status.playing, playTrack, togglePlay, nextTrack, shuffleTrack]
+    [
+      currentTrack,
+      status.playing,
+      shuffleEnabled,
+      repeatMode,
+      playbackRate,
+      favoriteIds,
+      playTrack,
+      togglePlay,
+      nextTrack,
+      previousTrack,
+      shuffleTrack,
+      seekTo,
+      toggleShuffle,
+      cycleRepeat,
+      setPlaybackRate,
+      toggleFavorite,
+    ]
   );
 
+  // Only emit progress updates when the displayed second or integer percent actually changes.
   const progressValue = useMemo<PlaybackProgressContextValue>(
     () => ({
-      elapsed: formatDuration(positionSeconds * 1000),
-      duration: formatDuration(durationSeconds * 1000),
-      progress,
+      elapsed,
+      duration,
+      progress: progressPercent / 100,
+      positionSeconds: wholePositionSec,
+      durationSeconds,
     }),
-    [positionSeconds, durationSeconds, progress]
+    [elapsed, duration, progressPercent, wholePositionSec, durationSeconds]
   );
 
   return (

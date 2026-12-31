@@ -36,6 +36,7 @@ function RootNavigator() {
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="now-playing" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="player/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="photo/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="playlist/[id]" />
