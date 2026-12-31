@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { NavigationBar } from 'expo-navigation-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -30,6 +31,7 @@ export default function PhotoViewerScreen() {
     return (
       <View style={styles.container}>
         <StatusBar style="light" />
+        <NavigationBar style="dark" />
         <Pressable onPress={() => router.back()} style={styles.center}>
           <ThemedText type="titleMd" style={styles.lightText}>
             {strings.player.notFound}
@@ -42,6 +44,7 @@ export default function PhotoViewerScreen() {
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
+      <NavigationBar style="dark" />
 
       <Image source={photo.image} contentFit="contain" style={styles.image} />
 

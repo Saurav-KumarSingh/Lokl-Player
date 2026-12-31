@@ -293,9 +293,10 @@ export async function updatePlaybackPosition(id: string, positionMs: number): Pr
   const db = await getMediaDb();
   if (!db) return;
 
+  const safeMs = Math.max(0, Math.floor(positionMs));
   await db.runAsync(
     `UPDATE media_items SET last_position_ms = ?, last_played_at = ? WHERE id = ?`,
-    [Math.max(0, Math.floor(positionMs)), Date.now(), id]
+    [safeMs, safeMs > 0 ? Date.now() : 0, id]
   );
 }
 

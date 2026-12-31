@@ -4,6 +4,7 @@ import { OpenSans_400Regular } from '@expo-google-fonts/open-sans/400Regular';
 import { OpenSans_600SemiBold } from '@expo-google-fonts/open-sans/600SemiBold';
 import { SourceCodePro_500Medium } from '@expo-google-fonts/source-code-pro/500Medium';
 import { useFonts } from 'expo-font';
+import { NavigationBar } from 'expo-navigation-bar';
 import { Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -31,17 +32,12 @@ function RootNavigator() {
   return (
     <ThemeProvider value={isDark ? NavigationThemes.dark : NavigationThemes.light}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <NavigationBar style={isDark ? 'dark' : 'light'} />
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="player/[id]"
-          options={{ presentation: 'fullScreenModal', animation: 'fade' }}
-        />
-        <Stack.Screen
-          name="photo/[id]"
-          options={{ presentation: 'fullScreenModal', animation: 'fade' }}
-        />
+        <Stack.Screen name="player/[id]" options={{ animation: 'fade' }} />
+        <Stack.Screen name="photo/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="playlist/[id]" />
       </Stack>
     </ThemeProvider>

@@ -1,6 +1,7 @@
-import type { ImageSource } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { memo } from 'react';
+import type { VideoThumbnail } from 'expo-video';
+import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MediaImage } from '@/components/media/media-image';
@@ -9,21 +10,80 @@ import { Button, Card } from '@/components/ui';
 import { Radii, Spacing } from '@/constants/theme';
 import { useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
+import {
+  getCachedVideoThumbnail,
+  requestVideoThumbnail,
+} from '@/services/video-thumbnails';
 import type { VideoItem } from '@/types/media';
+
+function useVideoPreview(
+  uri: string | undefined,
+  durationMs: number,
+  staticSource: ImageSource | null,
+  preferredTimeSec?: number
+): VideoThumbnail | ImageSource | null {
+  const timeSec =
+    preferredTimeSec !== undefined
+      ? Math.max(0, Math.floor(preferredTimeSec))
+      : durationMs > 4000
+        ? 1
+        : 0;
+  const key = !staticSource && uri ? `${uri}@${timeSec}` : '';
+  const cached = !staticSource && uri ? getCachedVideoThumbnail(uri, timeSec) : undefined;
+
+  const [loaded, setLoaded] = useState<{ key: string; thumb: VideoThumbnail | null }>({
+    key: '',
+    thumb: null,
+  });
+
+  useEffect(() => {
+    if (staticSource || !uri || cached !== undefined) return;
+
+    let active = true;
+    const req = requestVideoThumbnail(uri, timeSec);
+    req.promise.then((result) => {
+      if (active) setLoaded({ key, thumb: result });
+    });
+
+    return () => {
+      active = false;
+      req.cancel();
+    };
+  }, [uri, timeSec, key, staticSource, cached]);
+
+  if (staticSource) return staticSource;
+  if (cached !== undefined) return cached;
+  return loaded.key === key ? loaded.thumb : null;
+}
 
 function VideoThumbnailSurface({
   source,
+  videoUri,
+  durationMs = 0,
+  preferredTimeSec,
   format,
   recyclingKey,
 }: {
   source: ImageSource | null;
+  videoUri?: string;
+  durationMs?: number;
+  preferredTimeSec?: number;
   format?: string;
   recyclingKey?: string;
 }) {
   const theme = useTheme();
+  const preview = useVideoPreview(videoUri, durationMs, source, preferredTimeSec);
 
-  if (source) {
-    return <MediaImage source={source} recyclingKey={recyclingKey} style={styles.fill} />;
+  if (preview) {
+    return (
+      <Image
+        source={preview}
+        contentFit="cover"
+        recyclingKey={recyclingKey}
+        transition={0}
+        style={[styles.fill, { backgroundColor: theme.surfaceContainerHigh }]}
+      />
+    );
   }
 
   return (
@@ -44,20 +104,22 @@ function VideoThumbnailSurface({
 
 type VideoHeroCardProps = {
   title: string;
-  meta: string;
   remaining: string;
   progress: number;
   image: ImageSource | null;
+  videoUri?: string;
+  durationMs?: number;
   format?: string;
   onResume: () => void;
 };
 
 export const VideoHeroCard = memo(function VideoHeroCard({
   title,
-  meta,
   remaining,
   progress,
   image,
+  videoUri,
+  durationMs,
   format,
   onResume,
 }: VideoHeroCardProps) {
@@ -69,7 +131,17 @@ export const VideoHeroCard = memo(function VideoHeroCard({
       <Pressable
         onPress={onResume}
         style={({ pressed }) => [styles.heroMedia, pressed && { opacity: 0.92 }]}>
-        <VideoThumbnailSurface source={image} format={format} />
+        {image ? (
+          <MediaImage source={image} style={styles.fill} />
+        ) : (
+          <VideoThumbnailSurface
+            source={null}
+            videoUri={videoUri}
+            durationMs={durationMs}
+            format={format}
+            recyclingKey={videoUri}
+          />
+        )}
 
         <View style={styles.heroProgressTrack}>
           <View
@@ -94,9 +166,6 @@ export const VideoHeroCard = memo(function VideoHeroCard({
         <View style={styles.heroMeta}>
           <ThemedText type="titleLg" numberOfLines={1}>
             {title}
-          </ThemedText>
-          <ThemedText type="bodySm" themeColor="onSurfaceVariant" numberOfLines={1}>
-            {meta}
           </ThemedText>
         </View>
 
@@ -125,7 +194,13 @@ export const VideoCard = memo(function VideoCard({ video, width, onPress }: Vide
       style={({ pressed }) => [{ width }, pressed && { opacity: 0.88 }]}>
       <Card padded={false} variant="elevated" style={styles.videoCard}>
         <View style={styles.thumbWrap}>
-          <VideoThumbnailSurface source={video.image} format={video.format} recyclingKey={video.id} />
+          <VideoThumbnailSurface
+            source={video.image}
+            videoUri={video.uri}
+            durationMs={video.durationMs}
+            format={video.format}
+            recyclingKey={video.id}
+          />
           <View style={styles.durationBadge}>
             <ThemedText type="monoSm" style={styles.badgeText}>
               {video.duration}
@@ -136,9 +211,6 @@ export const VideoCard = memo(function VideoCard({ video, width, onPress }: Vide
         <View style={styles.videoInfo}>
           <ThemedText type="titleSm" numberOfLines={1}>
             {video.title}
-          </ThemedText>
-          <ThemedText type="monoSm" themeColor="onSurfaceVariant" numberOfLines={1}>
-            {video.format} • {video.folder}
           </ThemedText>
         </View>
       </Card>

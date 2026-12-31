@@ -73,10 +73,11 @@ export default function VideoScreen() {
           <Section title={strings.video.continueWatching}>
             <VideoHeroCard
               title={continueWatching.title}
-              meta={`${continueWatching.format} • ${continueWatching.folder} • ${continueWatching.duration}`}
               remaining={continueRemaining}
               progress={continueProgress}
               image={continueWatching.image}
+              videoUri={continueWatching.uri}
+              durationMs={continueWatching.durationMs}
               format={continueWatching.format}
               onResume={() => handleOpenVideo(continueWatching)}
             />

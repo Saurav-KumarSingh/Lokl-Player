@@ -6,9 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { MediaImage } from '@/components/media/media-image';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui';
-import { formatString } from '@/config';
 import { Radii, Spacing } from '@/constants/theme';
-import { useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
 import type { AlbumItem, TrackItem } from '@/types/media';
 
@@ -44,8 +42,6 @@ type AlbumCardProps = {
 };
 
 export const AlbumCard = memo(function AlbumCard({ album, onPress }: AlbumCardProps) {
-  const strings = useStrings();
-
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.albumCol, pressed && { opacity: 0.88 }]}>
       <Card padded={false} variant="elevated" style={styles.albumCard}>
@@ -53,12 +49,6 @@ export const AlbumCard = memo(function AlbumCard({ album, onPress }: AlbumCardPr
         <View style={styles.albumInfo}>
           <ThemedText type="titleSm" numberOfLines={1}>
             {album.title}
-          </ThemedText>
-          <ThemedText type="bodySm" themeColor="onSurfaceVariant" numberOfLines={1}>
-            {formatString(strings.music.albumMeta, {
-              artist: album.artist,
-              count: album.trackCount,
-            })}
           </ThemedText>
         </View>
       </Card>
@@ -98,22 +88,14 @@ export const TrackRow = memo(function TrackRow({
         <ThemedText type="titleMd" numberOfLines={1}>
           {track.title}
         </ThemedText>
-        <ThemedText type="bodySm" themeColor="onSurfaceVariant" numberOfLines={1}>
-          {track.artist} • {track.format}
-        </ThemedText>
       </View>
-      <ThemedText type="monoSm" themeColor="onSurfaceVariant">
-        {track.duration}
-      </ThemedText>
-      <SymbolView
-        name={
-          active
-            ? { ios: 'waveform', android: 'equalizer', web: 'equalizer' }
-            : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }
-        }
-        size={17}
-        tintColor={active ? theme.primary : theme.onSurfaceVariant}
-      />
+      {active && (
+        <SymbolView
+          name={{ ios: 'waveform', android: 'equalizer', web: 'equalizer' }}
+          size={17}
+          tintColor={theme.primary}
+        />
+      )}
     </Pressable>
   );
 });

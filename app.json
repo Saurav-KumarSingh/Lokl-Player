@@ -64,6 +64,12 @@
       ],
       "expo-sqlite",
       "expo-asset",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
       "./plugins/with-windows-short-paths"
     ],
     "experiments": {

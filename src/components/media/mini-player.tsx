@@ -56,7 +56,6 @@ export const MiniPlayer = memo(function MiniPlayer() {
             style={styles.subtitle}
             numberOfLines={1}>
             {formatString(strings.music.nowPlayingMeta, {
-              artist: currentTrack.artist,
               elapsed,
               duration,
             })}

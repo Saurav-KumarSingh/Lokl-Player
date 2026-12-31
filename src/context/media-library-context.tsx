@@ -228,14 +228,14 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
 
   const saveVideoPosition = useCallback(async (id: string, positionMs: number) => {
     const safeMs = Math.max(0, Math.floor(positionMs));
-    const now = Date.now();
+    const playedAt = safeMs > 0 ? Date.now() : 0;
     const existing = recordIndexRef.current.get(id);
     if (existing) {
-      recordIndexRef.current.set(id, { ...existing, lastPositionMs: safeMs, lastPlayedAt: now });
+      recordIndexRef.current.set(id, { ...existing, lastPositionMs: safeMs, lastPlayedAt: playedAt });
     }
     setVideoRecords((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, lastPositionMs: safeMs, lastPlayedAt: now } : item
+        item.id === id ? { ...item, lastPositionMs: safeMs, lastPlayedAt: playedAt } : item
       )
     );
     await updatePlaybackPosition(id, safeMs);
@@ -265,7 +265,8 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   const continueWatching = useMemo(() => {
     let best: VideoItem | null = null;
     for (const v of videos) {
-      if (v.lastPlayedAt > 0 && v.lastPositionMs > 0) {
+      const completed = v.durationMs > 0 && v.lastPositionMs >= v.durationMs - 2000;
+      if (v.lastPlayedAt > 0 && v.lastPositionMs > 0 && !completed) {
         if (!best || v.lastPlayedAt > best.lastPlayedAt) {
           best = v;
         }
