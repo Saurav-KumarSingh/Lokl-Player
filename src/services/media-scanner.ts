@@ -2,11 +2,6 @@ import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 
 import {
-  deleteLibraryItemsByIds,
-  getLibraryTimestamps,
-  upsertMediaItems,
-} from '@/services/media-db';
-import {
   deriveFolder,
   extractFormat,
   stripExtension,
@@ -75,14 +70,10 @@ function mapAssetMediaType(mediaType: MediaLibrary.MediaType): MediaKind | null 
 }
 
 /**
- * Incrementally fetches metadata for new or modified assets using MediaStore metadata first.
- * Existing unchanged assets skip heavy `Asset.getInfo()` IPC calls.
+ * Fetches metadata for device assets straight from MediaStore / PHAsset.
+ * On Android, Asset.id is already a playable content:// URI so we skip getInfo() IPC.
  */
-async function fetchAssetsForType(
-  mediaType: MediaLibrary.MediaType,
-  existingTimestamps: Map<string, number>,
-  seenIds: Set<string>
-): Promise<MediaRecord[]> {
+async function fetchAssetsForType(mediaType: MediaLibrary.MediaType): Promise<MediaRecord[]> {
   const kind = mapAssetMediaType(mediaType);
   if (!kind) return [];
 
@@ -97,24 +88,13 @@ async function fetchAssetsForType(
     return [];
   }
 
-  const toFetch: MediaLibrary.AssetMetadata[] = [];
-  for (const meta of metas) {
-    const recordId = `lib:${meta.id}`;
-    seenIds.add(recordId);
-    const modMs = normalizeTimestampMs(meta.modificationTime);
-    const cachedMod = existingTimestamps.get(recordId);
-    if (cachedMod === undefined || cachedMod !== modMs) {
-      toFetch.push(meta);
-    }
-  }
-
-  if (toFetch.length === 0) return [];
+  if (metas.length === 0) return [];
 
   const records: MediaRecord[] = [];
   const defaultFolder = kind === 'audio' ? 'Music' : kind === 'video' ? 'Videos' : 'Photos';
 
-  for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
-    const slice = toFetch.slice(i, i + BATCH_SIZE);
+  for (let i = 0; i < metas.length; i += BATCH_SIZE) {
+    const slice = metas.slice(i, i + BATCH_SIZE);
     const resolved = await Promise.all(
       slice.map(async (meta): Promise<MediaRecord | null> => {
         try {
@@ -158,7 +138,6 @@ async function fetchAssetsForType(
             folder,
             kind,
             format,
-            sizeBytes: 0,
             durationMs: normalizeDurationMs(duration),
             width,
             height,
@@ -167,7 +146,6 @@ async function fetchAssetsForType(
             thumbnailUri: kind === 'photo' ? uri : null,
             lastPositionMs: 0,
             lastPlayedAt: 0,
-            source: 'library',
           };
         } catch {
           return null;
@@ -197,12 +175,11 @@ export function subscribeToMediaLibraryChanges(
 }
 
 export async function scanDeviceMedia(): Promise<{
-  count: number;
-  changed: boolean;
+  records: MediaRecord[];
   permission: MediaPermissionState;
 }> {
   if (Platform.OS === 'web') {
-    return { count: 0, changed: false, permission: 'denied' };
+    return { records: [], permission: 'denied' };
   }
 
   const current = await getMediaPermissionState();
@@ -212,33 +189,17 @@ export async function scanDeviceMedia(): Promise<{
       : await requestMediaPermissionState();
 
   if (permission !== 'granted' && permission !== 'limited') {
-    return { count: 0, changed: false, permission };
+    return { records: [], permission };
   }
-
-  const existingTimestamps = await getLibraryTimestamps();
-  const seenIds = new Set<string>();
 
   const [videos, audio, photos] = await Promise.all([
-    fetchAssetsForType(MediaLibrary.MediaType.VIDEO, existingTimestamps, seenIds),
-    fetchAssetsForType(MediaLibrary.MediaType.AUDIO, existingTimestamps, seenIds),
-    fetchAssetsForType(MediaLibrary.MediaType.IMAGE, existingTimestamps, seenIds),
+    fetchAssetsForType(MediaLibrary.MediaType.VIDEO),
+    fetchAssetsForType(MediaLibrary.MediaType.AUDIO),
+    fetchAssetsForType(MediaLibrary.MediaType.IMAGE),
   ]);
 
-  const changedRecords = [...videos, ...audio, ...photos];
-  if (changedRecords.length > 0) {
-    await upsertMediaItems(changedRecords);
-  }
-
-  // Reuse already-loaded timestamp keys to avoid a second full-table SELECT on every scan.
-  const staleIds: string[] = [];
-  for (const id of existingTimestamps.keys()) {
-    if (!seenIds.has(id)) staleIds.push(id);
-  }
-  const prunedCount = staleIds.length > 0 ? await deleteLibraryItemsByIds(staleIds) : 0;
-
   return {
-    count: seenIds.size,
-    changed: changedRecords.length > 0 || prunedCount > 0,
+    records: [...videos, ...audio, ...photos],
     permission,
   };
 }

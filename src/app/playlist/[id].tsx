@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, EmptyState } from '@/components/ui';
+import { BottomSheet, Button, EmptyState } from '@/components/ui';
 import { formatString } from '@/config';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { usePlayback, useStrings } from '@/context/app-context';
@@ -139,7 +139,7 @@ export default function PlaylistDetailScreen() {
           style={({ pressed }) => [
             styles.iconBtn,
             { backgroundColor: theme.surfaceContainerLow },
-            pressed && { opacity: 0.75 },
+            pressed && styles.pressedBtn,
           ]}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
@@ -164,7 +164,7 @@ export default function PlaylistDetailScreen() {
           style={({ pressed }) => [
             styles.iconBtn,
             { backgroundColor: theme.surfaceContainerLow },
-            pressed && { opacity: 0.75 },
+            pressed && styles.pressedBtn,
           ]}>
           <SymbolView
             name={{ ios: 'trash', android: 'delete', web: 'delete' }}
@@ -236,7 +236,7 @@ export default function PlaylistDetailScreen() {
               ]}>
               <Pressable
                 onPress={() => handlePlay(item)}
-                style={({ pressed }) => [styles.trackMain, pressed && { opacity: 0.78 }]}>
+                style={({ pressed }) => [styles.trackMain, pressed && styles.pressedRow]}>
                 <View style={[styles.art, { backgroundColor: theme.surfaceContainerHigh }]}>
                   <SymbolView
                     name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
@@ -257,7 +257,7 @@ export default function PlaylistDetailScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => removeTrackFromPlaylist(playlist.id, item.id).catch(() => {})}
-                style={({ pressed }) => [styles.removeBtn, pressed && { opacity: 0.65 }]}>
+                style={({ pressed }) => [styles.removeBtn, pressed && styles.pressedRemove]}>
                 <SymbolView
                   name={{ ios: 'minus.circle', android: 'remove_circle_outline', web: 'remove_circle_outline' }}
                   size={20}
@@ -269,96 +269,83 @@ export default function PlaylistDetailScreen() {
         }}
       />
 
-      <Modal
+      <BottomSheet
         visible={pickerOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={handleClosePicker}>
-        <View style={styles.modalBackdrop}>
-          <Card
-            padded={false}
-            variant="elevated"
-            style={[styles.pickerCard, { backgroundColor: theme.surface }]}>
-            <View style={[styles.pickerHeader, { borderBottomColor: theme.outlineVariant }]}>
-              <ThemedText type="titleLg">{strings.playlist.addTracks}</ThemedText>
-              <Button
-                label={strings.playlist.done}
-                size="sm"
-                variant="primary"
-                onPress={handleClosePicker}
-              />
-            </View>
-
-            <View style={styles.pickerSearchWrap}>
-              <TextInput
-                value={pickerQuery}
-                onChangeText={setPickerQuery}
-                placeholder={strings.playlist.filterTracksPlaceholder}
-                placeholderTextColor={theme.onSurfaceVariant}
-                style={[
-                  styles.searchInput,
-                  Typography.bodyMd,
-                  {
-                    color: theme.onSurface,
-                    backgroundColor: theme.surfaceContainerLow,
-                    borderColor: theme.outlineVariant,
-                  },
-                ]}
-              />
-            </View>
-
-            <FlatList
-              data={filteredLibraryTracks}
-              keyExtractor={trackKeyExtractor}
-              contentContainerStyle={[
-                styles.pickerList,
-                filteredLibraryTracks.length === 0 && styles.emptyGrow,
-              ]}
-              initialNumToRender={15}
-              maxToRenderPerBatch={15}
-              windowSize={5}
-              removeClippedSubviews={Platform.OS === 'android'}
-              ListEmptyComponent={
-                <EmptyState
-                  centered
-                  icon={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
-                  message={strings.playlist.noTracksAvailable}
-                />
-              }
-              renderItem={({ item }) => {
-                const selected = trackIdSet.has(item.id);
-                return (
-                  <Pressable
-                    onPress={() => handleToggleTrack(item.id)}
-                    style={({ pressed }) => [
-                      styles.pickerRow,
-                      selected && { backgroundColor: theme.secondaryContainer },
-                      pressed && !selected && { backgroundColor: theme.surfaceContainerHigh },
-                    ]}>
-                    <View style={styles.trackMeta}>
-                      <ThemedText type="titleSm" numberOfLines={1}>
-                        {item.title}
-                      </ThemedText>
-                      <ThemedText type="monoSm" themeColor="onSurfaceVariant" numberOfLines={1}>
-                        {item.artist} • {item.duration}
-                      </ThemedText>
-                    </View>
-                    <SymbolView
-                      name={
-                        selected
-                          ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-                          : { ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }
-                      }
-                      size={22}
-                      tintColor={selected ? theme.primary : theme.onSurfaceVariant}
-                    />
-                  </Pressable>
-                );
-              }}
-            />
-          </Card>
+        title={strings.playlist.addTracks}
+        doneLabel={strings.playlist.done}
+        doneVariant="primary"
+        maxHeight="80%"
+        backgroundColor={theme.surface}
+        borderColor={theme.outlineVariant}
+        onClose={handleClosePicker}>
+        <View style={styles.pickerSearchWrap}>
+          <TextInput
+            value={pickerQuery}
+            onChangeText={setPickerQuery}
+            placeholder={strings.playlist.filterTracksPlaceholder}
+            placeholderTextColor={theme.onSurfaceVariant}
+            style={[
+              styles.searchInput,
+              Typography.bodyMd,
+              {
+                color: theme.onSurface,
+                backgroundColor: theme.surfaceContainerLow,
+                borderColor: theme.outlineVariant,
+              },
+            ]}
+          />
         </View>
-      </Modal>
+
+        <FlatList
+          data={filteredLibraryTracks}
+          keyExtractor={trackKeyExtractor}
+          contentContainerStyle={[
+            styles.pickerList,
+            filteredLibraryTracks.length === 0 && styles.emptyGrow,
+          ]}
+          initialNumToRender={15}
+          maxToRenderPerBatch={15}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          ListEmptyComponent={
+            <EmptyState
+              centered
+              icon={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
+              message={strings.playlist.noTracksAvailable}
+            />
+          }
+          renderItem={({ item }) => {
+            const selected = trackIdSet.has(item.id);
+            return (
+              <Pressable
+                onPress={() => handleToggleTrack(item.id)}
+                style={({ pressed }) => [
+                  styles.pickerRow,
+                  selected && { backgroundColor: theme.secondaryContainer },
+                  pressed && !selected && { backgroundColor: theme.surfaceContainerHigh },
+                ]}>
+                <View style={styles.trackMeta}>
+                  <ThemedText type="titleSm" numberOfLines={1}>
+                    {item.title}
+                  </ThemedText>
+                  <ThemedText type="monoSm" themeColor="onSurfaceVariant" numberOfLines={1}>
+                    {item.artist} • {item.duration}
+                  </ThemedText>
+                </View>
+                <SymbolView
+                  name={
+                    selected
+                      ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
+                      : { ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }
+                  }
+                  size={22}
+                  tintColor={selected ? theme.primary : theme.onSurfaceVariant}
+                />
+              </Pressable>
+            );
+          }}
+        />
+      </BottomSheet>
     </View>
   );
 }
@@ -430,24 +417,14 @@ const styles = StyleSheet.create({
   removeBtn: {
     padding: 6,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(18, 16, 14, 0.55)',
-    justifyContent: 'flex-end',
+  pressedBtn: {
+    opacity: 0.75,
   },
-  pickerCard: {
-    maxHeight: '80%',
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    overflow: 'hidden',
+  pressedRow: {
+    opacity: 0.78,
   },
-  pickerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.pageMargin,
-    paddingVertical: Spacing.gutterMd,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  pressedRemove: {
+    opacity: 0.65,
   },
   pickerSearchWrap: {
     paddingHorizontal: Spacing.pageMargin,

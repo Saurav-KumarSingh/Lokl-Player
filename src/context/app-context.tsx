@@ -15,12 +15,17 @@ import { DEFAULT_LOCALE, getStrings, type AppStrings, type LocaleCode } from '@/
 import { MediaLibraryProvider, useMediaLibrary } from '@/context/media-library-context';
 import { PlaylistProvider } from '@/context/playlist-context';
 import { useColorScheme as useSystemColorScheme } from '@/hooks/use-color-scheme';
-import { formatDuration, type TrackItem } from '@/types/media';
+import {
+  loadPreferences,
+  savePreferences,
+  type PersistedPreferences,
+} from '@/services/local-store';
+import { formatDuration, PLAYBACK_SPEEDS, type TrackItem } from '@/types/media';
 
 export type ThemeMode = 'light' | 'dark';
 export type RepeatMode = 'off' | 'all' | 'one';
 
-const AUDIO_SPEEDS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const AUDIO_SPEEDS = PLAYBACK_SPEEDS;
 
 function setAudioLoop(player: AudioPlayer, loop: boolean) {
   player.loop = loop;
@@ -94,7 +99,23 @@ const PlaybackProgressContext = createContext<PlaybackProgressContextValue | nul
 const SearchContext = createContext<SearchContextValue | null>(null);
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
-function PlaybackProvider({ children }: { children: ReactNode }) {
+function PlaybackProvider({
+  children,
+  shuffleEnabled,
+  repeatMode,
+  favoriteIds,
+  onToggleShuffle,
+  onCycleRepeat,
+  onToggleFavorite,
+}: {
+  children: ReactNode;
+  shuffleEnabled: boolean;
+  repeatMode: RepeatMode;
+  favoriteIds: Set<string>;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => RepeatMode;
+  onToggleFavorite: (trackId: string) => void;
+}) {
   const { tracks } = useMediaLibrary();
   const { backgroundAudio } = usePreferences();
 
@@ -102,14 +123,16 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
   const status = useAudioPlayerStatus(player);
 
   const [activeTrack, setActiveTrack] = useState<TrackItem | null>(null);
-  const [shuffleEnabled, setShuffleEnabled] = useState(false);
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
   const [playbackRate, setPlaybackRateState] = useState(1);
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set());
   const lastFinishedIdRef = useRef<string | null>(null);
   const positionRef = useRef(0);
   const playbackRateRef = useRef(1);
-  const repeatModeRef = useRef<RepeatMode>('all');
+  const repeatModeRef = useRef<RepeatMode>(repeatMode);
+
+  useEffect(() => {
+    repeatModeRef.current = repeatMode;
+    setAudioLoop(player, repeatMode === 'one');
+  }, [player, repeatMode]);
 
   useEffect(() => {
     setAudioModeAsync({
@@ -236,18 +259,13 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
     if (prev) loadAndPlayTrack(prev);
   }, [tracks, activeTrack, currentTrack, seekTo, loadAndPlayTrack]);
 
-  const toggleShuffle = useCallback(() => {
-    setShuffleEnabled((prev) => !prev);
-  }, []);
+  const toggleShuffle = onToggleShuffle;
 
   const cycleRepeat = useCallback(() => {
-    setRepeatMode((prev) => {
-      const next: RepeatMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
-      repeatModeRef.current = next;
-      setAudioLoop(player, next === 'one');
-      return next;
-    });
-  }, [player]);
+    const next = onCycleRepeat();
+    repeatModeRef.current = next;
+    setAudioLoop(player, next === 'one');
+  }, [onCycleRepeat, player]);
 
   const setPlaybackRate = useCallback(
     (rate: number) => {
@@ -263,14 +281,7 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
     [player]
   );
 
-  const toggleFavorite = useCallback((trackId: string) => {
-    setFavoriteIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(trackId)) next.delete(trackId);
-      else next.add(trackId);
-      return next;
-    });
-  }, []);
+  const toggleFavorite = onToggleFavorite;
 
   useEffect(() => {
     if (!status.didJustFinish || !activeTrack || lastFinishedIdRef.current === activeTrack.id) {
@@ -367,18 +378,57 @@ function PlaybackProvider({ children }: { children: ReactNode }) {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const systemScheme = useSystemColorScheme();
-  const [themeOverride, setThemeOverride] = useState<ThemeMode | null>(null);
+  const [prefs, setPrefs] = useState<PersistedPreferences>(() => loadPreferences());
+  const prefsRef = useRef<PersistedPreferences>(prefs);
   const [locale, setLocale] = useState<LocaleCode>(DEFAULT_LOCALE);
-  const [autoResumeVideos, setAutoResumeVideos] = useState(true);
-  const [backgroundAudio, setBackgroundAudio] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const themeMode: ThemeMode = themeOverride ?? (systemScheme === 'dark' ? 'dark' : 'light');
+  const updatePrefs = useCallback((patch: Partial<PersistedPreferences>) => {
+    const next: PersistedPreferences = { ...prefsRef.current, ...patch };
+    prefsRef.current = next;
+    setPrefs(next);
+    savePreferences(next);
+  }, []);
+
+  const setThemeMode = useCallback(
+    (mode: ThemeMode) => updatePrefs({ themeOverride: mode }),
+    [updatePrefs]
+  );
+  const setAutoResumeVideos = useCallback(
+    (value: boolean) => updatePrefs({ autoResumeVideos: value }),
+    [updatePrefs]
+  );
+  const setBackgroundAudio = useCallback(
+    (value: boolean) => updatePrefs({ backgroundAudio: value }),
+    [updatePrefs]
+  );
+  const handleToggleShuffle = useCallback(() => {
+    updatePrefs({ shuffleEnabled: !prefsRef.current.shuffleEnabled });
+  }, [updatePrefs]);
+  const handleCycleRepeat = useCallback((): RepeatMode => {
+    const prev = prefsRef.current.repeatMode;
+    const next: RepeatMode = prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off';
+    updatePrefs({ repeatMode: next });
+    return next;
+  }, [updatePrefs]);
+  const handleToggleFavorite = useCallback(
+    (trackId: string) => {
+      const current = prefsRef.current.favoriteIds;
+      const next = current.includes(trackId)
+        ? current.filter((id) => id !== trackId)
+        : [...current, trackId];
+      updatePrefs({ favoriteIds: next });
+    },
+    [updatePrefs]
+  );
+
+  const favoriteIds = useMemo(() => new Set(prefs.favoriteIds), [prefs.favoriteIds]);
+  const themeMode: ThemeMode = prefs.themeOverride ?? (systemScheme === 'dark' ? 'dark' : 'light');
 
   const themeValue = useMemo<ThemeContextValue>(
-    () => ({ themeMode, setThemeMode: setThemeOverride }),
-    [themeMode]
+    () => ({ themeMode, setThemeMode }),
+    [themeMode, setThemeMode]
   );
 
   const localeValue = useMemo<LocaleContextValue>(
@@ -393,12 +443,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const preferencesValue = useMemo<PreferencesContextValue>(
     () => ({
-      autoResumeVideos,
+      autoResumeVideos: prefs.autoResumeVideos,
       setAutoResumeVideos,
-      backgroundAudio,
+      backgroundAudio: prefs.backgroundAudio,
       setBackgroundAudio,
     }),
-    [autoResumeVideos, backgroundAudio]
+    [prefs.autoResumeVideos, prefs.backgroundAudio, setAutoResumeVideos, setBackgroundAudio]
   );
 
   return (
@@ -407,7 +457,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         <PreferencesContext.Provider value={preferencesValue}>
           <MediaLibraryProvider>
             <PlaylistProvider>
-              <PlaybackProvider>
+              <PlaybackProvider
+                shuffleEnabled={prefs.shuffleEnabled}
+                repeatMode={prefs.repeatMode}
+                favoriteIds={favoriteIds}
+                onToggleShuffle={handleToggleShuffle}
+                onCycleRepeat={handleCycleRepeat}
+                onToggleFavorite={handleToggleFavorite}>
                 <SearchContext.Provider value={searchValue}>{children}</SearchContext.Provider>
               </PlaybackProvider>
             </PlaylistProvider>

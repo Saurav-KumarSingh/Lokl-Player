@@ -1,7 +1,8 @@
 import type { ImageSource } from 'expo-image';
 
+export const PLAYBACK_SPEEDS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
 export type MediaKind = 'video' | 'audio' | 'photo';
-export type MediaSourceKind = 'library' | 'picked';
 
 export type MediaRecord = {
   id: string;
@@ -13,7 +14,6 @@ export type MediaRecord = {
   folder: string;
   kind: MediaKind;
   format: string;
-  sizeBytes: number;
   durationMs: number;
   width: number;
   height: number;
@@ -22,7 +22,6 @@ export type MediaRecord = {
   thumbnailUri: string | null;
   lastPositionMs: number;
   lastPlayedAt: number;
-  source: MediaSourceKind;
 };
 
 export type VideoItem = {
@@ -32,24 +31,14 @@ export type VideoItem = {
   title: string;
   folder: string;
   format: string;
-  size: string;
-  sizeBytes: number;
   duration: string;
   durationMs: number;
+  modifiedAt: number;
   lastPositionMs: number;
   lastPlayedAt: number;
   image: ImageSource | null;
   width: number;
   height: number;
-};
-
-export type AlbumItem = {
-  id: string;
-  title: string;
-  artist: string;
-  trackCount: number;
-  leadTrackId: string;
-  image: ImageSource | null;
 };
 
 export type TrackItem = {
@@ -80,9 +69,9 @@ export type PhotoItem = {
   image: ImageSource;
 };
 
-export type PhotoGroup = {
+export type MonthGroup<T> = {
   month: string;
-  photos: PhotoItem[];
+  items: T[];
 };
 
 export type PlaylistItem = {
@@ -98,12 +87,6 @@ export type UserPlaylist = {
   name: string;
   createdAt: number;
   trackIds: string[];
-};
-
-export type SearchResults = {
-  videos: VideoItem[];
-  tracks: TrackItem[];
-  photos: PhotoItem[];
 };
 
 export function extractFormat(filename: string, fallback = 'FILE'): string {
@@ -126,18 +109,6 @@ export function formatDuration(ms: number): string {
   const seconds = totalSeconds % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
-}
-
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return 'Local';
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    const mb = bytes / (1024 * 1024);
-    return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
-  }
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 export function deriveFolder(uri: string, fallback = 'Device'): string {
@@ -165,10 +136,9 @@ export function recordToVideo(record: MediaRecord): VideoItem {
     title: record.title,
     folder: record.folder,
     format: record.format,
-    size: formatBytes(record.sizeBytes),
-    sizeBytes: record.sizeBytes,
     duration: formatDuration(record.durationMs),
     durationMs: record.durationMs,
+    modifiedAt: record.modifiedAt,
     lastPositionMs: record.lastPositionMs,
     lastPlayedAt: record.lastPlayedAt,
     image: record.thumbnailUri ? { uri: record.thumbnailUri } : null,
@@ -225,52 +195,38 @@ function formatMonthLabel(timestampMs: number): string {
   return label;
 }
 
-export function groupPhotosByMonth(photos: PhotoItem[]): PhotoGroup[] {
+export function groupByMonth<T extends { modifiedAt: number }>(items: T[]): MonthGroup<T>[] {
   let isSorted = true;
-  for (let i = 1; i < photos.length; i += 1) {
-    if ((photos[i]?.modifiedAt ?? 0) > (photos[i - 1]?.modifiedAt ?? 0)) {
+  for (let i = 1; i < items.length; i += 1) {
+    if ((items[i]?.modifiedAt ?? 0) > (items[i - 1]?.modifiedAt ?? 0)) {
       isSorted = false;
       break;
     }
   }
-  const ordered = isSorted ? photos : [...photos].sort((a, b) => b.modifiedAt - a.modifiedAt);
-  const buckets = new Map<string, PhotoItem[]>();
+  const ordered = isSorted ? items : [...items].sort((a, b) => b.modifiedAt - a.modifiedAt);
+  const buckets = new Map<string, T[]>();
   const now = Date.now();
 
-  for (const photo of ordered) {
-    const label = formatMonthLabel(photo.modifiedAt > 0 ? photo.modifiedAt : now);
+  for (const item of ordered) {
+    const label = formatMonthLabel(item.modifiedAt > 0 ? item.modifiedAt : now);
     const list = buckets.get(label);
     if (list) {
-      list.push(photo);
+      list.push(item);
     } else {
-      buckets.set(label, [photo]);
+      buckets.set(label, [item]);
     }
   }
 
-  return Array.from(buckets.entries()).map(([month, items]) => ({
+  return Array.from(buckets.entries()).map(([month, grouped]) => ({
     month,
-    photos: items,
+    items: grouped,
   }));
 }
 
-export function buildAlbumsFromTracks(tracks: TrackItem[]): AlbumItem[] {
-  const buckets = new Map<string, TrackItem[]>();
-  for (const track of tracks) {
-    const key = track.album || track.folder || 'Local Audio';
-    const list = buckets.get(key);
-    if (list) {
-      list.push(track);
-    } else {
-      buckets.set(key, [track]);
-    }
+export function chunkIntoRows<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    rows.push(items.slice(i, i + size));
   }
-
-  return Array.from(buckets.entries()).map(([albumTitle, items]) => ({
-    id: `album:${albumTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    title: albumTitle,
-    artist: items[0]?.artist ?? 'Local Audio',
-    trackCount: items.length,
-    leadTrackId: items[0]?.id ?? '',
-    image: items[0]?.image ?? null,
-  }));
+  return rows;
 }

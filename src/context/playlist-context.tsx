@@ -2,19 +2,13 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
-import {
-  addTrackToPlaylistDb,
-  deletePlaylistById,
-  getAllPlaylists,
-  insertPlaylist,
-  removeTrackFromPlaylistDb,
-} from '@/services/media-db';
+import { loadPlaylists, savePlaylists } from '@/services/local-store';
 import type { UserPlaylist } from '@/types/media';
 
 type PlaylistContextValue = {
@@ -28,60 +22,61 @@ type PlaylistContextValue = {
 const PlaylistContext = createContext<PlaylistContextValue | null>(null);
 
 export function PlaylistProvider({ children }: { children: ReactNode }) {
-  const [playlists, setPlaylists] = useState<UserPlaylist[]>([]);
+  const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => loadPlaylists());
+  const playlistsRef = useRef<UserPlaylist[]>(playlists);
 
-  useEffect(() => {
-    let active = true;
-    getAllPlaylists()
-      .then((loaded) => {
-        if (active) setPlaylists(loaded);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+  const commitPlaylists = useCallback((next: UserPlaylist[]) => {
+    playlistsRef.current = next;
+    setPlaylists(next);
+    savePlaylists(next);
   }, []);
 
-  const createPlaylist = useCallback(async (rawName: string): Promise<UserPlaylist | null> => {
-    const name = rawName.trim();
-    if (!name) return null;
+  const createPlaylist = useCallback(
+    async (rawName: string): Promise<UserPlaylist | null> => {
+      const name = rawName.trim();
+      if (!name) return null;
 
-    const playlist: UserPlaylist = {
-      id: `pl:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name,
-      createdAt: Date.now(),
-      trackIds: [],
-    };
+      const playlist: UserPlaylist = {
+        id: `pl:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name,
+        createdAt: Date.now(),
+        trackIds: [],
+      };
 
-    setPlaylists((prev) => [playlist, ...prev]);
-    await insertPlaylist(playlist);
-    return playlist;
-  }, []);
+      commitPlaylists([playlist, ...playlistsRef.current]);
+      return playlist;
+    },
+    [commitPlaylists]
+  );
 
-  const deletePlaylist = useCallback(async (id: string) => {
-    setPlaylists((prev) => prev.filter((p) => p.id !== id));
-    await deletePlaylistById(id);
-  }, []);
+  const deletePlaylist = useCallback(
+    async (id: string) => {
+      commitPlaylists(playlistsRef.current.filter((p) => p.id !== id));
+    },
+    [commitPlaylists]
+  );
 
-  const addTrackToPlaylist = useCallback(async (playlistId: string, trackId: string) => {
-    setPlaylists((prev) =>
-      prev.map((p) => {
+  const addTrackToPlaylist = useCallback(
+    async (playlistId: string, trackId: string) => {
+      const next = playlistsRef.current.map((p) => {
         if (p.id !== playlistId || p.trackIds.includes(trackId)) return p;
         return { ...p, trackIds: [...p.trackIds, trackId] };
-      })
-    );
-    await addTrackToPlaylistDb(playlistId, trackId);
-  }, []);
+      });
+      commitPlaylists(next);
+    },
+    [commitPlaylists]
+  );
 
-  const removeTrackFromPlaylist = useCallback(async (playlistId: string, trackId: string) => {
-    setPlaylists((prev) =>
-      prev.map((p) => {
+  const removeTrackFromPlaylist = useCallback(
+    async (playlistId: string, trackId: string) => {
+      const next = playlistsRef.current.map((p) => {
         if (p.id !== playlistId) return p;
         return { ...p, trackIds: p.trackIds.filter((id) => id !== trackId) };
-      })
-    );
-    await removeTrackFromPlaylistDb(playlistId, trackId);
-  }, []);
+      });
+      commitPlaylists(next);
+    },
+    [commitPlaylists]
+  );
 
   const value = useMemo<PlaylistContextValue>(
     () => ({

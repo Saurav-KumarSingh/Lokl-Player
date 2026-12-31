@@ -4,11 +4,8 @@ import type { VideoThumbnail } from 'expo-video';
 import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { MediaImage } from '@/components/media/media-image';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card } from '@/components/ui';
 import { Radii, Spacing } from '@/constants/theme';
-import { useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
 import {
   getCachedVideoThumbnail,
@@ -79,6 +76,7 @@ function VideoThumbnailSurface({
       <Image
         source={preview}
         contentFit="cover"
+        cachePolicy="memory"
         recyclingKey={recyclingKey}
         transition={0}
         style={[styles.fill, { backgroundColor: theme.surfaceContainerHigh }]}
@@ -124,24 +122,19 @@ export const VideoHeroCard = memo(function VideoHeroCard({
   onResume,
 }: VideoHeroCardProps) {
   const theme = useTheme();
-  const strings = useStrings();
 
   return (
-    <Card padded={false} variant="elevated" style={styles.heroCard}>
-      <Pressable
-        onPress={onResume}
-        style={({ pressed }) => [styles.heroMedia, pressed && { opacity: 0.92 }]}>
-        {image ? (
-          <MediaImage source={image} style={styles.fill} />
-        ) : (
-          <VideoThumbnailSurface
-            source={null}
-            videoUri={videoUri}
-            durationMs={durationMs}
-            format={format}
-            recyclingKey={videoUri}
-          />
-        )}
+    <Pressable
+      onPress={onResume}
+      style={({ pressed }) => [styles.heroCard, pressed && styles.heroPressed]}>
+      <View style={styles.heroMedia}>
+        <VideoThumbnailSurface
+          source={image}
+          videoUri={videoUri}
+          durationMs={durationMs}
+          format={format}
+          recyclingKey={videoUri}
+        />
 
         <View style={styles.heroProgressTrack}>
           <View
@@ -160,24 +153,12 @@ export const VideoHeroCard = memo(function VideoHeroCard({
             {remaining}
           </ThemedText>
         </View>
-      </Pressable>
-
-      <View style={styles.heroFooter}>
-        <View style={styles.heroMeta}>
-          <ThemedText type="titleLg" numberOfLines={1}>
-            {title}
-          </ThemedText>
-        </View>
-
-        <Button
-          label={strings.common.resume}
-          size="sm"
-          variant="primary"
-          icon={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
-          onPress={onResume}
-        />
       </View>
-    </Card>
+
+      <ThemedText type="titleLg" numberOfLines={1}>
+        {title}
+      </ThemedText>
+    </Pressable>
   );
 });
 
@@ -191,37 +172,32 @@ export const VideoCard = memo(function VideoCard({ video, width, onPress }: Vide
   return (
     <Pressable
       onPress={() => onPress(video)}
-      style={({ pressed }) => [{ width }, pressed && { opacity: 0.88 }]}>
-      <Card padded={false} variant="elevated" style={styles.videoCard}>
-        <View style={styles.thumbWrap}>
-          <VideoThumbnailSurface
-            source={video.image}
-            videoUri={video.uri}
-            durationMs={video.durationMs}
-            format={video.format}
-            recyclingKey={video.id}
-          />
-          <View style={styles.durationBadge}>
-            <ThemedText type="monoSm" style={styles.badgeText}>
-              {video.duration}
-            </ThemedText>
-          </View>
-        </View>
-
-        <View style={styles.videoInfo}>
-          <ThemedText type="titleSm" numberOfLines={1}>
-            {video.title}
+      style={({ pressed }) => [{ width }, styles.videoCard, pressed && styles.cardPressed]}>
+      <View style={styles.thumbWrap}>
+        <VideoThumbnailSurface
+          source={video.image}
+          videoUri={video.uri}
+          durationMs={video.durationMs}
+          format={video.format}
+          recyclingKey={video.id}
+        />
+        <View style={styles.durationBadge}>
+          <ThemedText type="monoSm" style={styles.badgeText}>
+            {video.duration}
           </ThemedText>
         </View>
-      </Card>
+      </View>
+
+      <ThemedText type="titleSm" numberOfLines={1}>
+        {video.title}
+      </ThemedText>
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
   heroCard: {
-    padding: 12,
-    gap: 12,
+    gap: Spacing.gutterSm,
   },
   heroMedia: {
     width: '100%',
@@ -274,19 +250,14 @@ const styles = StyleSheet.create({
     color: '#F7F3EE',
     fontSize: 11,
   },
-  heroFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.gutterMd,
-  },
-  heroMeta: {
-    flex: 1,
-    gap: 2,
-  },
   videoCard: {
-    padding: 8,
-    gap: 8,
+    gap: Spacing.gutterSm,
+  },
+  heroPressed: {
+    opacity: 0.92,
+  },
+  cardPressed: {
+    opacity: 0.88,
   },
   thumbWrap: {
     width: '100%',
@@ -294,10 +265,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
     overflow: 'hidden',
     position: 'relative',
-  },
-  videoInfo: {
-    paddingHorizontal: 4,
-    paddingBottom: 2,
-    gap: 2,
   },
 });

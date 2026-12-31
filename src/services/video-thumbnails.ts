@@ -1,9 +1,9 @@
 import { createVideoPlayer, type VideoThumbnail } from 'expo-video';
 import { Platform } from 'react-native';
 
-const MAX_CACHE_ENTRIES = 40;
-const THUMB_MAX_WIDTH = 384;
-const THUMB_MAX_HEIGHT = 216;
+const MAX_CACHE_ENTRIES = 24;
+const THUMB_MAX_WIDTH = 320;
+const THUMB_MAX_HEIGHT = 180;
 
 type QueueJob = {
   key: string;
@@ -39,6 +39,10 @@ export function getCachedVideoThumbnail(
   timeSec: number
 ): VideoThumbnail | null | undefined {
   return cache.get(`${uri}@${Math.floor(timeSec)}`);
+}
+
+export function clearVideoThumbnailCache(): void {
+  cache.clear();
 }
 
 async function processQueue() {

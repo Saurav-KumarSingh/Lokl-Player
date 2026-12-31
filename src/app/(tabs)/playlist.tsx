@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, EmptyState, Screen, ScreenHeader, Section } from '@/components/ui';
 import { formatString } from '@/config';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { usePlayback, useSearch, useStrings } from '@/context/app-context';
+import { usePlayback, useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
 import { usePlaylists } from '@/context/playlist-context';
 import { useTheme } from '@/hooks/use-theme';
@@ -17,7 +17,6 @@ export default function PlaylistScreen() {
   const theme = useTheme();
   const strings = useStrings();
   const { playTrack } = usePlayback();
-  const { searchQuery } = useSearch();
   const { tracks } = useMediaLibrary();
   const { playlists, createPlaylist } = usePlaylists();
 
@@ -52,12 +51,6 @@ export default function PlaylistScreen() {
     [playlists, trackById, strings.playlist.trackCountSingle, strings.playlist.trackCountPlural]
   );
 
-  const filteredPlaylists = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((p) => p.title.toLowerCase().includes(q));
-  }, [items, searchQuery]);
-
   const handleOpenCreate = useCallback(() => {
     setNewName('');
     setCreateOpen(true);
@@ -90,7 +83,7 @@ export default function PlaylistScreen() {
   );
 
   return (
-    <Screen searchable contentStyle={playlists.length === 0 || filteredPlaylists.length === 0 ? styles.emptyGrow : undefined}>
+    <Screen contentStyle={playlists.length === 0 ? styles.emptyGrow : undefined}>
       <ScreenHeader
         title={strings.playlist.title}
         action={
@@ -122,16 +115,10 @@ export default function PlaylistScreen() {
             />
           }
         />
-      ) : filteredPlaylists.length === 0 ? (
-        <EmptyState
-          centered
-          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-          message={strings.playlist.emptySearch}
-        />
       ) : (
         <Section title={strings.playlist.yourPlaylists}>
           <View style={styles.list}>
-            {filteredPlaylists.map((playlist) => (
+            {items.map((playlist) => (
               <PlaylistCard
                 key={playlist.id}
                 playlist={playlist}

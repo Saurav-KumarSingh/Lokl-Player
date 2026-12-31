@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card } from '@/components/ui/card';
 import type { SymbolName } from '@/components/ui/types';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -34,13 +33,27 @@ export function Section({
     <View style={styles.section}>
       {action ? (
         <View style={styles.sectionHeader}>
-          <ThemedText type="titleMd">{title}</ThemedText>
+          <ThemedText type="titleMd" themeColor="onSurfaceVariant">
+            {title}
+          </ThemedText>
           {action}
         </View>
       ) : (
-        <ThemedText type="titleMd">{title}</ThemedText>
+        <ThemedText type="titleMd" themeColor="onSurfaceVariant">
+          {title}
+        </ThemedText>
       )}
       {children}
+    </View>
+  );
+}
+
+export function MonthSectionHeader({ title }: { title: string }) {
+  return (
+    <View style={styles.monthHeader}>
+      <ThemedText type="titleMd" themeColor="onSurfaceVariant">
+        {title}
+      </ThemedText>
     </View>
   );
 }
@@ -62,14 +75,14 @@ export function EmptyState({
 }) {
   const theme = useTheme();
 
-  const card = (
-    <Card variant="tonal" style={styles.emptyCard}>
+  const content = (
+    <View style={styles.emptyCard}>
       {loading ? (
-        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainerLowest }]}>
+        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainer }]}>
           <ActivityIndicator size="small" color={theme.primary} />
         </View>
       ) : icon ? (
-        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainerLowest }]}>
+        <View style={[styles.iconCircle, { backgroundColor: theme.surfaceContainer }]}>
           <SymbolView name={icon} size={24} tintColor={theme.primary} />
         </View>
       ) : null}
@@ -85,14 +98,14 @@ export function EmptyState({
       </ThemedText>
 
       {action ? <View style={styles.emptyAction}>{action}</View> : null}
-    </Card>
+    </View>
   );
 
   if (centered) {
-    return <View style={styles.centeredWrap}>{card}</View>;
+    return <View style={styles.centeredWrap}>{content}</View>;
   }
 
-  return card;
+  return content;
 }
 
 const styles = StyleSheet.create({
@@ -110,6 +123,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.gutterMd,
+  },
+  monthHeader: {
+    paddingTop: Spacing.gutterLg,
+    paddingBottom: Spacing.gutterSm,
   },
   emptyCard: {
     alignItems: 'center',

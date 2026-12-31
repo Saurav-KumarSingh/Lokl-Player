@@ -1,21 +1,19 @@
-import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import {
   SegmentedControl,
   type SegmentedOption,
 } from '@/components/settings/segmented-control';
 import { SettingsRow } from '@/components/settings/settings-row';
-import { ThemedText } from '@/components/themed-text';
-import { Card, Screen, ScreenHeader, Section, Toggle, type SymbolName } from '@/components/ui';
+import { Button, Card, Screen, ScreenHeader, Section, Toggle } from '@/components/ui';
 import { formatString } from '@/config';
 import { useAppTheme, usePreferences, useStrings, type ThemeMode } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
-import { useTheme } from '@/hooks/use-theme';
+import { clearVideoThumbnailCache } from '@/services/video-thumbnails';
 
 export default function SettingsScreen() {
-  const theme = useTheme();
   const strings = useStrings();
   const { themeMode, setThemeMode } = useAppTheme();
   const { autoResumeVideos, setAutoResumeVideos, backgroundAudio, setBackgroundAudio } =
@@ -23,11 +21,28 @@ export default function SettingsScreen() {
   const { videos, tracks, photos, isScanning, permissionStatus, scanLibrary } =
     useMediaLibrary();
 
+  const [cacheCleared, setCacheCleared] = useState(false);
+  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    };
+  }, []);
+
   const handleActionStub = useCallback(() => {}, []);
 
   const handleScan = useCallback(() => {
     scanLibrary().catch(() => {});
   }, [scanLibrary]);
+
+  const handleClearCache = useCallback(async () => {
+    clearVideoThumbnailCache();
+    await Promise.allSettled([Image.clearMemoryCache(), Image.clearDiskCache()]);
+    setCacheCleared(true);
+    if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    clearTimerRef.current = setTimeout(() => setCacheCleared(false), 2000);
+  }, []);
 
   const themeOptions = useMemo<SegmentedOption<ThemeMode>[]>(
     () => [
@@ -45,24 +60,17 @@ export default function SettingsScreen() {
     [strings.settings.themeWarmCream, strings.settings.themeDeepEspresso]
   );
 
-  const libraryRows = useMemo<{ id: string; label: string; icon: SymbolName }[]>(
-    () => [
-      {
-        id: 'subtitles',
-        label: strings.settings.subtitleAppearance,
-        icon: { ios: 'captions.bubble', android: 'closed_caption', web: 'closed_caption' },
-      },
-      {
-        id: 'equalizer',
-        label: strings.settings.audioEqualizer,
-        icon: { ios: 'waveform', android: 'equalizer', web: 'equalizer' },
-      },
-    ],
-    [strings.settings.subtitleAppearance, strings.settings.audioEqualizer]
-  );
+  const librarySummary =
+    permissionStatus === 'denied'
+      ? strings.settings.permissionNeeded
+      : formatString(strings.settings.indexedSummary, {
+          videos: videos.length,
+          tracks: tracks.length,
+          photos: photos.length,
+        });
 
   return (
-    <Screen>
+    <Screen contentStyle={styles.content}>
       <ScreenHeader title={strings.settings.title} />
 
       <Section title={strings.settings.appearance}>
@@ -85,45 +93,45 @@ export default function SettingsScreen() {
         </Card>
       </Section>
 
-      <Section
-        title={strings.settings.libraryAndAudio}
-        action={
-          <Pressable
-            accessibilityRole="button"
-            disabled={isScanning}
-            onPress={handleScan}
-            style={({ pressed }) => [styles.scanLink, pressed && { opacity: 0.7 }]}>
-            <SymbolView
-              name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
-              size={14}
-              tintColor={theme.primary}
-            />
-            <ThemedText type="labelMd" themeColor="primary">
-              {isScanning ? strings.common.scanning : strings.settings.rescan}
-            </ThemedText>
-          </Pressable>
-        }>
-        <ThemedText type="bodySm" themeColor="onSurfaceVariant">
-          {permissionStatus === 'denied'
-            ? strings.settings.permissionNeeded
-            : formatString(strings.settings.indexedSummary, {
-                videos: videos.length,
-                tracks: tracks.length,
-                photos: photos.length,
-              })}
-        </ThemedText>
-
+      <Section title={strings.settings.library}>
         <Card padded={false} variant="elevated">
-          {libraryRows.map((row, idx) => (
-            <SettingsRow
-              key={row.id}
-              icon={row.icon}
-              label={row.label}
-              showChevron
-              showDivider={idx < libraryRows.length - 1}
-              onPress={handleActionStub}
-            />
-          ))}
+          <SettingsRow
+            icon={{ ios: 'folder', android: 'perm_media', web: 'perm_media' }}
+            label={strings.settings.localLibrary}
+            description={librarySummary}
+            showDivider
+            trailing={
+              <Button
+                label={isScanning ? strings.common.scanning : strings.settings.rescan}
+                size="sm"
+                variant="tonal"
+                disabled={isScanning}
+                icon={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
+                onPress={handleScan}
+              />
+            }
+          />
+          <SettingsRow
+            icon={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }}
+            label={strings.settings.clearCache}
+            description={strings.settings.clearCacheDesc}
+            showDivider
+            trailing={
+              <Button
+                label={cacheCleared ? strings.settings.cacheCleared : strings.settings.clear}
+                size="sm"
+                variant="tonal"
+                disabled={cacheCleared}
+                onPress={handleClearCache}
+              />
+            }
+          />
+          <SettingsRow
+            icon={{ ios: 'captions.bubble', android: 'closed_caption', web: 'closed_caption' }}
+            label={strings.settings.subtitleAppearance}
+            showChevron
+            onPress={handleActionStub}
+          />
         </Card>
       </Section>
     </Screen>
@@ -131,10 +139,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  scanLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 2,
+  content: {
+    flexGrow: 1,
   },
 });

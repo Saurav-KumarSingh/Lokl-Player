@@ -95,77 +95,76 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-export const FontFamilies = {
-  nunitoSemiBold: 'NunitoSans_600SemiBold',
-  nunitoBold: 'NunitoSans_700Bold',
-  openSansRegular: 'OpenSans_400Regular',
-  openSansSemiBold: 'OpenSans_600SemiBold',
-  sourceCodeMedium: 'SourceCodePro_500Medium',
-} as const;
+const MONO_FONT = Platform.select({
+  ios: 'Menlo',
+  android: 'monospace',
+  default: 'monospace',
+});
 
 export const Typography = {
   headlineLgMobile: {
-    fontFamily: FontFamilies.nunitoBold,
+    fontWeight: '700',
     fontSize: 24,
     lineHeight: 30,
     letterSpacing: -0.2,
   },
   headlineSm: {
-    fontFamily: FontFamilies.nunitoBold,
+    fontWeight: '700',
     fontSize: 18,
     lineHeight: 24,
     letterSpacing: 0,
   },
   titleLg: {
-    fontFamily: FontFamilies.nunitoBold,
+    fontWeight: '700',
     fontSize: 16,
     lineHeight: 22,
     letterSpacing: 0,
   },
   titleMd: {
-    fontFamily: FontFamilies.nunitoSemiBold,
+    fontWeight: '600',
     fontSize: 15,
     lineHeight: 20,
     letterSpacing: 0,
   },
   titleSm: {
-    fontFamily: FontFamilies.nunitoSemiBold,
+    fontWeight: '600',
     fontSize: 14,
     lineHeight: 18,
     letterSpacing: 0,
   },
   bodyMd: {
-    fontFamily: FontFamilies.openSansRegular,
+    fontWeight: '400',
     fontSize: 14,
     lineHeight: 20,
     letterSpacing: 0,
   },
   bodySm: {
-    fontFamily: FontFamilies.openSansRegular,
+    fontWeight: '400',
     fontSize: 12,
     lineHeight: 17,
     letterSpacing: 0.1,
   },
   labelLg: {
-    fontFamily: FontFamilies.openSansSemiBold,
+    fontWeight: '600',
     fontSize: 14,
     lineHeight: 18,
     letterSpacing: 0.1,
   },
   labelMd: {
-    fontFamily: FontFamilies.openSansSemiBold,
+    fontWeight: '600',
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0.2,
   },
   labelSm: {
-    fontFamily: FontFamilies.openSansSemiBold,
+    fontWeight: '600',
     fontSize: 12,
     lineHeight: 14,
     letterSpacing: 0.25,
   },
   monoSm: {
-    fontFamily: FontFamilies.sourceCodeMedium,
+    fontFamily: MONO_FONT,
+    fontWeight: '500',
     fontSize: 12,
     lineHeight: 15,
     letterSpacing: 0,

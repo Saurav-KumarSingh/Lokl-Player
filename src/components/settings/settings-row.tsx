@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 export type SettingsRowProps = {
   icon: SymbolName;
   label: string;
+  description?: string;
   trailing?: ReactNode;
   showChevron?: boolean;
   showDivider?: boolean;
@@ -19,6 +20,7 @@ export type SettingsRowProps = {
 export const SettingsRow = memo(function SettingsRow({
   icon,
   label,
+  description,
   trailing,
   showChevron = false,
   showDivider = false,
@@ -36,9 +38,14 @@ export const SettingsRow = memo(function SettingsRow({
         },
       ]}>
       <SymbolView name={icon} size={18} tintColor={theme.primary} />
-      <ThemedText type="bodyMd" style={styles.label}>
-        {label}
-      </ThemedText>
+      <View style={styles.labelWrap}>
+        <ThemedText type="bodyMd">{label}</ThemedText>
+        {description ? (
+          <ThemedText type="bodySm" themeColor="onSurfaceVariant" numberOfLines={2}>
+            {description}
+          </ThemedText>
+        ) : null}
+      </View>
       {trailing}
       {showChevron && (
         <SymbolView
@@ -72,7 +79,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.gutterLg,
     gap: Spacing.gutterMd,
   },
-  label: {
+  labelWrap: {
     flex: 1,
+    gap: 2,
   },
 });

@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react';
-import { FlatList, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
 
-import { AlbumCard, TrackRow } from '@/components/media/music-cards';
-import { Button, EmptyState, ScreenHeader, Section } from '@/components/ui';
-import { Radii, Spacing } from '@/constants/theme';
+import { TrackRow } from '@/components/media/music-cards';
+import { Button, EmptyState, ScreenHeader } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { usePlayback, useSearch, useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
 import { useTheme } from '@/hooks/use-theme';
@@ -22,8 +22,7 @@ export default function MusicScreen() {
   const strings = useStrings();
   const { currentTrack, playTrack, shuffleTrack } = usePlayback();
   const { searchQuery } = useSearch();
-  const { tracks, albums, isScanning, permissionStatus, requestOrOpenAccess } =
-    useMediaLibrary();
+  const { tracks, isScanning, permissionStatus, requestOrOpenAccess } = useMediaLibrary();
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -58,112 +57,60 @@ export default function MusicScreen() {
             ) : undefined
           }
         />
-
-        {tracks.length > 0 && (
-          <>
-            {albums.length > 0 && (
-              <Section title={strings.music.recentAlbums}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.albumRow}>
-                  {albums.slice(0, 10).map((album) => (
-                    <View key={album.id} style={styles.albumItem}>
-                      <AlbumCard
-                        album={album}
-                        onPress={() => {
-                          if (album.leadTrackId) playTrack(album.leadTrackId);
-                        }}
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              </Section>
-            )}
-
-            <Section title={strings.music.tracks}>
-              <View />
-            </Section>
-          </>
-        )}
       </View>
     ),
-    [strings, tracks.length, shuffleTrack, albums, playTrack]
+    [strings.music.title, strings.music.shuffleAll, tracks.length, shuffleTrack]
   );
 
   const renderEmpty = useCallback(
-    () =>
-      tracks.length === 0 ? (
-        <EmptyState
-          centered
-          loading={isScanning}
-          icon={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
-          title={isScanning ? strings.common.scanning : strings.music.emptyTitle}
-          message={
-            isScanning
-              ? strings.music.emptyScanning
-              : permissionStatus === 'denied'
-                ? strings.music.emptyNoAccess
-                : strings.music.emptyNoneFound
-          }
-          action={
-            !isScanning && permissionStatus === 'denied' ? (
-              <Button
-                label={strings.common.allowAccess}
-                size="sm"
-                variant="primary"
-                onPress={handleAllowAccess}
-              />
-            ) : undefined
-          }
-        />
-      ) : (
-        <EmptyState
-          centered
-          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-          message={strings.music.emptySearch}
-        />
-      ),
+    () => (
+      <View style={styles.emptyWrap}>
+        {tracks.length === 0 ? (
+          <EmptyState
+            centered
+            loading={isScanning}
+            icon={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
+            title={isScanning ? strings.common.scanning : strings.music.emptyTitle}
+            message={
+              isScanning
+                ? strings.music.emptyScanning
+                : permissionStatus === 'denied'
+                  ? strings.music.emptyNoAccess
+                  : strings.music.emptyNoneFound
+            }
+            action={
+              !isScanning && permissionStatus === 'denied' ? (
+                <Button
+                  label={strings.common.allowAccess}
+                  size="sm"
+                  variant="primary"
+                  onPress={handleAllowAccess}
+                />
+              ) : undefined
+            }
+          />
+        ) : (
+          <EmptyState
+            centered
+            icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+            message={strings.music.emptySearch}
+          />
+        )}
+      </View>
+    ),
     [tracks.length, isScanning, strings, permissionStatus, handleAllowAccess]
   );
 
   const renderTrack = useCallback(
-    ({ item, index }: { item: TrackItem; index: number }) => {
-      const isFirst = index === 0;
-      const isLast = index === filteredTracks.length - 1;
-      return (
-        <View
-          style={[
-            styles.rowShell,
-            {
-              backgroundColor: theme.surfaceContainerLowest,
-              borderColor: theme.outlineVariant,
-              borderLeftWidth: StyleSheet.hairlineWidth,
-              borderRightWidth: StyleSheet.hairlineWidth,
-              borderTopWidth: isFirst ? StyleSheet.hairlineWidth : 0,
-              borderBottomWidth: isLast ? StyleSheet.hairlineWidth : 0,
-              borderTopLeftRadius: isFirst ? Radii.lg : 0,
-              borderTopRightRadius: isFirst ? Radii.lg : 0,
-              borderBottomLeftRadius: isLast ? Radii.lg : 0,
-              borderBottomRightRadius: isLast ? Radii.lg : 0,
-            },
-          ]}>
-          <TrackRow
-            track={item}
-            active={item.id === currentTrack?.id}
-            showDivider={!isLast}
-            onPress={playTrack}
-          />
-        </View>
-      );
-    },
-    [
-      filteredTracks.length,
-      theme.surfaceContainerLowest,
-      theme.outlineVariant,
-      currentTrack?.id,
-      playTrack,
-    ]
+    ({ item, index }: { item: TrackItem; index: number }) => (
+      <TrackRow
+        track={item}
+        active={item.id === currentTrack?.id}
+        showDivider={index < filteredTracks.length - 1}
+        onPress={playTrack}
+      />
+    ),
+    [filteredTracks.length, currentTrack?.id, playTrack]
   );
 
   return (
@@ -195,25 +142,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingHorizontal: Spacing.pageMargin,
     paddingTop: Spacing.gutterLg,
     paddingBottom: Spacing.gutterXl,
   },
   emptyListGrow: {
     flexGrow: 1,
   },
+  emptyWrap: {
+    flex: 1,
+    paddingHorizontal: Spacing.pageMargin,
+  },
   headerContent: {
-    gap: Spacing.gutterXl,
-    marginBottom: Spacing.gutterSm,
-  },
-  albumRow: {
-    gap: Spacing.gutterMd,
-    paddingRight: Spacing.gutterSm,
-  },
-  albumItem: {
-    width: 156,
-  },
-  rowShell: {
-    overflow: 'hidden',
+    paddingHorizontal: Spacing.pageMargin,
+    marginBottom: Spacing.gutterMd,
   },
 });

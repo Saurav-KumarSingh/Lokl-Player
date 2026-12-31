@@ -45,7 +45,7 @@ export const MiniPlayer = memo(function MiniPlayer() {
           onPress={handleOpenNowPlaying}
           style={({ pressed }) => [styles.trackTap, pressed && { opacity: 0.78 }]}>
           {currentTrack.image ? (
-            <MediaImage source={currentTrack.image} style={styles.art} />
+            <MediaImage source={currentTrack.image} recyclingKey={currentTrack.id} style={styles.art} />
           ) : (
             <View style={[styles.art, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
               <SymbolView

@@ -1,9 +1,3 @@
-import { NunitoSans_600SemiBold } from '@expo-google-fonts/nunito-sans/600SemiBold';
-import { NunitoSans_700Bold } from '@expo-google-fonts/nunito-sans/700Bold';
-import { OpenSans_400Regular } from '@expo-google-fonts/open-sans/400Regular';
-import { OpenSans_600SemiBold } from '@expo-google-fonts/open-sans/600SemiBold';
-import { SourceCodePro_500Medium } from '@expo-google-fonts/source-code-pro/500Medium';
-import { useFonts } from 'expo-font';
 import { NavigationBar } from 'expo-navigation-bar';
 import { Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,14 +10,6 @@ import { NavigationThemes } from '@/constants/theme';
 import { AppProvider, useAppTheme } from '@/context/app-context';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-
-const FONT_ASSETS = {
-  NunitoSans_600SemiBold,
-  NunitoSans_700Bold,
-  OpenSans_400Regular,
-  OpenSans_600SemiBold,
-  SourceCodePro_500Medium,
-};
 
 function RootNavigator() {
   const { themeMode } = useAppTheme();
@@ -46,17 +32,11 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
-
   useEffect(() => {
-    if (fontError || (fontsLoaded && Platform.OS === 'web')) {
+    if (Platform.OS === 'web') {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError]);
-
-  if (!fontsLoaded && !fontError) {
-    return null;
-  }
+  }, []);
 
   return (
     <AppProvider>

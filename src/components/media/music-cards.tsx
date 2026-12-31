@@ -1,60 +1,12 @@
-import type { ImageSource } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MediaImage } from '@/components/media/media-image';
 import { ThemedText } from '@/components/themed-text';
-import { Card } from '@/components/ui';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { AlbumItem, TrackItem } from '@/types/media';
-
-function AudioArtwork({
-  source,
-  size,
-  style,
-  recyclingKey,
-}: {
-  source: ImageSource | null;
-  size: 'sm' | 'lg';
-  style: object;
-  recyclingKey?: string;
-}) {
-  const theme = useTheme();
-  if (source) {
-    return <MediaImage source={source} recyclingKey={recyclingKey} style={style} />;
-  }
-  return (
-    <View style={[style, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
-      <SymbolView
-        name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
-        size={size === 'lg' ? 30 : 18}
-        tintColor={theme.primary}
-      />
-    </View>
-  );
-}
-
-type AlbumCardProps = {
-  album: AlbumItem;
-  onPress: () => void;
-};
-
-export const AlbumCard = memo(function AlbumCard({ album, onPress }: AlbumCardProps) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.albumCol, pressed && { opacity: 0.88 }]}>
-      <Card padded={false} variant="elevated" style={styles.albumCard}>
-        <AudioArtwork source={album.image} size="lg" recyclingKey={album.id} style={styles.albumArt} />
-        <View style={styles.albumInfo}>
-          <ThemedText type="titleSm" numberOfLines={1}>
-            {album.title}
-          </ThemedText>
-        </View>
-      </Card>
-    </Pressable>
-  );
-});
+import type { TrackItem } from '@/types/media';
 
 type TrackRowProps = {
   track: TrackItem;
@@ -83,7 +35,17 @@ export const TrackRow = memo(function TrackRow({
         },
         pressed && !active && { backgroundColor: theme.surfaceContainerHigh },
       ]}>
-      <AudioArtwork source={track.image} size="sm" recyclingKey={track.id} style={styles.trackArt} />
+      {track.image ? (
+        <MediaImage source={track.image} recyclingKey={track.id} style={styles.trackArt} />
+      ) : (
+        <View style={[styles.trackArt, styles.artFallback, { backgroundColor: theme.surfaceContainerHigh }]}>
+          <SymbolView
+            name={{ ios: 'music.note', android: 'music_note', web: 'music_note' }}
+            size={18}
+            tintColor={theme.primary}
+          />
+        </View>
+      )}
       <View style={styles.trackMeta}>
         <ThemedText type="titleMd" numberOfLines={1}>
           {track.title}
@@ -101,33 +63,15 @@ export const TrackRow = memo(function TrackRow({
 });
 
 const styles = StyleSheet.create({
-  albumCol: {
-    flex: 1,
-    minWidth: 140,
-  },
-  albumCard: {
-    padding: 8,
-    gap: 10,
-  },
-  albumArt: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: Radii.md,
-  },
   artFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  albumInfo: {
-    paddingHorizontal: 4,
-    paddingBottom: 4,
-    gap: 2,
   },
   trackRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: Spacing.pageMargin,
     gap: Spacing.gutterMd,
   },
   trackArt: {

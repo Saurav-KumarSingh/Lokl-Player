@@ -3,30 +3,27 @@ import { SymbolView } from 'expo-symbols';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
-  type GestureResponderEvent,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MediaImage } from '@/components/media/media-image';
+import { ScrubberBar } from '@/components/media/scrubber-bar';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, EmptyState } from '@/components/ui';
+import { BottomSheet, Button, Chip, EmptyState } from '@/components/ui';
 import { getCardShadow, Radii, Spacing } from '@/constants/theme';
 import { usePlayback, usePlaybackProgress, useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
 import { usePlaylists } from '@/context/playlist-context';
 import { useIsDarkTheme, useTheme } from '@/hooks/use-theme';
-import { formatDuration, type TrackItem } from '@/types/media';
+import { formatDuration, PLAYBACK_SPEEDS, type TrackItem } from '@/types/media';
 
 const SPEED_CYCLE: readonly number[] = [0.75, 1, 1.25, 1.5, 2];
-const SPEED_OPTIONS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 const ICON_DISMISS = {
   ios: 'chevron.down',
@@ -74,7 +71,6 @@ const AudioScrubberBar = memo(function AudioScrubberBar({
   const theme = useTheme();
   const { elapsed, duration, positionSeconds, durationSeconds } = usePlaybackProgress();
 
-  const trackWidthRef = useRef(0);
   const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [scrubRatio, setScrubRatio] = useState<number | null>(null);
   const [pendingSeekSec, setPendingSeekSec] = useState<number | null>(null);
@@ -85,33 +81,8 @@ const AudioScrubberBar = memo(function AudioScrubberBar({
     };
   }, []);
 
-  const computeRatio = useCallback((evt: GestureResponderEvent) => {
-    const innerWidth = trackWidthRef.current - 14;
-    if (innerWidth <= 0) return 0;
-    return Math.min(1, Math.max(0, (evt.nativeEvent.locationX - 7) / innerWidth));
-  }, []);
-
-  const handleLayout = useCallback((e: LayoutChangeEvent) => {
-    trackWidthRef.current = e.nativeEvent.layout.width;
-  }, []);
-
-  const handleGrant = useCallback(
-    (evt: GestureResponderEvent) => {
-      setScrubRatio(computeRatio(evt));
-    },
-    [computeRatio]
-  );
-
-  const handleMove = useCallback(
-    (evt: GestureResponderEvent) => {
-      setScrubRatio(computeRatio(evt));
-    },
-    [computeRatio]
-  );
-
-  const handleRelease = useCallback(
-    (evt: GestureResponderEvent) => {
-      const ratio = computeRatio(evt);
+  const handleScrubEnd = useCallback(
+    (ratio: number) => {
       setScrubRatio(null);
       if (durationSeconds > 0) {
         const targetSec = ratio * durationSeconds;
@@ -123,10 +94,10 @@ const AudioScrubberBar = memo(function AudioScrubberBar({
         onSeek(targetSec);
       }
     },
-    [computeRatio, durationSeconds, onSeek]
+    [durationSeconds, onSeek]
   );
 
-  const handleTerminate = useCallback(() => {
+  const handleScrubCancel = useCallback(() => {
     setScrubRatio(null);
   }, []);
 
@@ -137,7 +108,6 @@ const AudioScrubberBar = memo(function AudioScrubberBar({
       : durationSeconds > 0
         ? Math.min(1, Math.max(0, effectiveSec / durationSeconds))
         : 0;
-  const pct = Math.round(Math.min(100, Math.max(0, progress * 100)) * 10) / 10;
   const displayElapsed =
     scrubRatio !== null && durationSeconds > 0
       ? formatDuration(scrubRatio * durationSeconds * 1000)
@@ -146,47 +116,20 @@ const AudioScrubberBar = memo(function AudioScrubberBar({
         : elapsed;
 
   return (
-    <View style={styles.scrubberSection}>
-      <View
-        onLayout={handleLayout}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={handleGrant}
-        onResponderMove={handleMove}
-        onResponderRelease={handleRelease}
-        onResponderTerminate={handleTerminate}
-        style={styles.scrubberTouch}>
-        {/* pointerEvents="none" keeps locationX relative to scrubberTouch on Android. */}
-        <View
-          style={[
-            styles.scrubberTrack,
-            { backgroundColor: theme.surfaceContainerHighest },
-          ]}
-          pointerEvents="none">
-          <View
-            style={[
-              styles.scrubberFill,
-              { width: `${pct}%`, backgroundColor: theme.primary },
-            ]}
-          />
-          <View
-            style={[
-              styles.scrubberThumb,
-              { left: `${pct}%`, backgroundColor: theme.primary },
-            ]}
-          />
-        </View>
-      </View>
-
-      <View style={styles.timeRow}>
-        <ThemedText type="monoSm" themeColor="onSurfaceVariant">
-          {displayElapsed}
-        </ThemedText>
-        <ThemedText type="monoSm" themeColor="onSurfaceVariant">
-          {duration}
-        </ThemedText>
-      </View>
-    </View>
+    <ScrubberBar
+      progress={progress}
+      currentLabel={displayElapsed}
+      durationLabel={duration}
+      trackColor={theme.surfaceContainerHighest}
+      fillColor={theme.primary}
+      thumbColor={theme.primary}
+      labelColor={theme.onSurfaceVariant}
+      thumbSize={14}
+      onScrubStart={setScrubRatio}
+      onScrubMove={setScrubRatio}
+      onScrubEnd={handleScrubEnd}
+      onScrubCancel={handleScrubCancel}
+    />
   );
 });
 
@@ -553,147 +496,102 @@ export default function NowPlayingScreen() {
       </View>
 
       {/* Up Next Sheet */}
-      {queueOpen && (
-        <Modal
-          visible
-          transparent
-          animationType="slide"
-          onRequestClose={handleCloseQueue}>
-          <View style={styles.modalBackdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseQueue} />
-            <View
-              style={[
-                styles.sheet,
-                {
-                  backgroundColor: theme.surfaceContainerLow,
-                  borderTopColor: theme.outlineVariant,
-                  paddingBottom: Math.max(insets.bottom, Spacing.gutterLg),
-                },
-              ]}>
-              <View style={[styles.sheetHeader, { borderBottomColor: theme.outlineVariant }]}>
-                <ThemedText type="titleLg">{strings.nowPlaying.upNext}</ThemedText>
-                <Button
-                  label={strings.nowPlaying.done}
-                  size="sm"
-                  variant="tonal"
-                  onPress={handleCloseQueue}
-                />
-              </View>
-
-              <FlatList
-                data={tracks}
-                keyExtractor={trackKeyExtractor}
-                renderItem={renderQueueItem}
-                contentContainerStyle={styles.sheetList}
-                initialNumToRender={12}
-                maxToRenderPerBatch={12}
-                windowSize={5}
-                ListEmptyComponent={
-                  <EmptyState
-                    centered
-                    icon={ICON_MUSIC}
-                    message={strings.nowPlaying.emptyQueue}
-                  />
-                }
-              />
-            </View>
-          </View>
-        </Modal>
-      )}
+      <BottomSheet
+        visible={queueOpen}
+        title={strings.nowPlaying.upNext}
+        doneLabel={strings.nowPlaying.done}
+        backgroundColor={theme.surfaceContainerLow}
+        borderColor={theme.outlineVariant}
+        onClose={handleCloseQueue}>
+        <FlatList
+          data={tracks}
+          keyExtractor={trackKeyExtractor}
+          renderItem={renderQueueItem}
+          contentContainerStyle={styles.sheetList}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          ListEmptyComponent={
+            <EmptyState
+              centered
+              icon={ICON_MUSIC}
+              message={strings.nowPlaying.emptyQueue}
+            />
+          }
+        />
+      </BottomSheet>
 
       {/* Track Options Sheet */}
-      {optionsOpen && (
-        <Modal
-          visible
-          transparent
-          animationType="slide"
-          onRequestClose={handleCloseOptions}>
-          <View style={styles.modalBackdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseOptions} />
-            <View
-              style={[
-                styles.sheet,
-                {
-                  backgroundColor: theme.surfaceContainerLow,
-                  borderTopColor: theme.outlineVariant,
-                  paddingBottom: Math.max(insets.bottom, Spacing.gutterLg),
-                },
-              ]}>
-              <View style={[styles.sheetHeader, { borderBottomColor: theme.outlineVariant }]}>
-                <ThemedText type="titleLg">{strings.nowPlaying.options}</ThemedText>
-                <Button
-                  label={strings.nowPlaying.done}
-                  size="sm"
-                  variant="tonal"
-                  onPress={handleCloseOptions}
+      <BottomSheet
+        visible={optionsOpen}
+        title={strings.nowPlaying.options}
+        doneLabel={strings.nowPlaying.done}
+        backgroundColor={theme.surfaceContainerLow}
+        borderColor={theme.outlineVariant}
+        onClose={handleCloseOptions}>
+        <ScrollView
+          contentContainerStyle={styles.optionsContent}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.optionGroup}>
+            <ThemedText type="labelMd" themeColor="onSurfaceVariant">
+              {strings.nowPlaying.speed}
+            </ThemedText>
+            <View style={styles.chipWrap}>
+              {PLAYBACK_SPEEDS.map((rate) => (
+                <Chip
+                  key={rate}
+                  label={`${rate}×`}
+                  selected={Math.abs(playbackRate - rate) < 0.01}
+                  onPress={() => setPlaybackRate(rate)}
                 />
-              </View>
-
-              <ScrollView
-                contentContainerStyle={styles.optionsContent}
-                showsVerticalScrollIndicator={false}>
-                <View style={styles.optionGroup}>
-                  <ThemedText type="labelMd" themeColor="onSurfaceVariant">
-                    {strings.nowPlaying.speed}
-                  </ThemedText>
-                  <View style={styles.chipWrap}>
-                    {SPEED_OPTIONS.map((rate) => (
-                      <Chip
-                        key={rate}
-                        label={`${rate}×`}
-                        selected={Math.abs(playbackRate - rate) < 0.01}
-                        onPress={() => setPlaybackRate(rate)}
-                      />
-                    ))}
-                  </View>
-                </View>
-
-                {playlists.length > 0 && (
-                  <View style={styles.optionGroup}>
-                    <ThemedText type="labelMd" themeColor="onSurfaceVariant">
-                      {strings.nowPlaying.addToPlaylist}
-                    </ThemedText>
-                    <View style={styles.playlistList}>
-                      {playlists.map((pl) => {
-                        const added = pl.trackIds.includes(currentTrack.id);
-                        return (
-                          <Pressable
-                            key={pl.id}
-                            disabled={added}
-                            onPress={() => handleAddToPlaylist(pl.id)}
-                            style={({ pressed }) => [
-                              styles.playlistRow,
-                              {
-                                backgroundColor: added
-                                  ? theme.secondaryContainer
-                                  : theme.surfaceContainerLowest,
-                                borderColor: theme.outlineVariant,
-                              },
-                              pressed && !added && styles.pressedFade,
-                            ]}>
-                            <ThemedText type="titleSm" numberOfLines={1} style={styles.flexOne}>
-                              {pl.name}
-                            </ThemedText>
-                            {added && (
-                              <SymbolView name={ICON_CHECK} size={18} tintColor={theme.primary} />
-                            )}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-
-                <View style={styles.infoFooter}>
-                  <ThemedText type="monoSm" themeColor="onSurfaceVariant">
-                    {currentTrack.format} • {currentTrack.folder} • {currentTrack.duration}
-                  </ThemedText>
-                </View>
-              </ScrollView>
+              ))}
             </View>
           </View>
-        </Modal>
-      )}
+
+          {playlists.length > 0 && (
+            <View style={styles.optionGroup}>
+              <ThemedText type="labelMd" themeColor="onSurfaceVariant">
+                {strings.nowPlaying.addToPlaylist}
+              </ThemedText>
+              <View style={styles.playlistList}>
+                {playlists.map((pl) => {
+                  const added = pl.trackIds.includes(currentTrack.id);
+                  return (
+                    <Pressable
+                      key={pl.id}
+                      disabled={added}
+                      onPress={() => handleAddToPlaylist(pl.id)}
+                      style={({ pressed }) => [
+                        styles.playlistRow,
+                        {
+                          backgroundColor: added
+                            ? theme.secondaryContainer
+                            : theme.surfaceContainerLowest,
+                          borderColor: theme.outlineVariant,
+                        },
+                        pressed && !added && styles.pressedFade,
+                      ]}>
+                      <ThemedText type="titleSm" numberOfLines={1} style={styles.flexOne}>
+                        {pl.name}
+                      </ThemedText>
+                      {added && (
+                        <SymbolView name={ICON_CHECK} size={18} tintColor={theme.primary} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          <View style={styles.infoFooter}>
+            <ThemedText type="monoSm" themeColor="onSurfaceVariant">
+              {currentTrack.format} • {currentTrack.folder} • {currentTrack.duration}
+            </ThemedText>
+          </View>
+        </ScrollView>
+      </BottomSheet>
     </View>
   );
 }
@@ -766,36 +664,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrubberSection: {
-    gap: 4,
-  },
-  scrubberTouch: {
-    height: 30,
-    justifyContent: 'center',
-    paddingHorizontal: 7,
-  },
-  scrubberTrack: {
-    height: 6,
-    borderRadius: 3,
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  scrubberFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  scrubberThumb: {
-    position: 'absolute',
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginLeft: -7,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   transportRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -856,25 +724,6 @@ const styles = StyleSheet.create({
   },
   pressedFade: {
     opacity: 0.72,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(18, 16, 14, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    maxHeight: '72%',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.pageMargin,
-    paddingVertical: Spacing.gutterMd,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   sheetList: {
     paddingHorizontal: Spacing.pageMargin,

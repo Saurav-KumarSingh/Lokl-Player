@@ -11,11 +11,10 @@ import {
 import { AppState, Linking, Platform } from 'react-native';
 
 import {
-  getAllMediaRecords,
-  getMediaRecordById,
-  searchMediaInDb,
-  updatePlaybackPosition,
-} from '@/services/media-db';
+  loadPlaybackState,
+  savePlaybackState,
+  type PlaybackStateMap,
+} from '@/services/local-store';
 import {
   getMediaPermissionState,
   scanDeviceMedia,
@@ -23,16 +22,13 @@ import {
   type MediaPermissionState,
 } from '@/services/media-scanner';
 import {
-  buildAlbumsFromTracks,
-  groupPhotosByMonth,
+  groupByMonth,
   recordToPhoto,
   recordToTrack,
   recordToVideo,
-  type AlbumItem,
   type MediaRecord,
-  type PhotoGroup,
+  type MonthGroup,
   type PhotoItem,
-  type SearchResults,
   type TrackItem,
   type VideoItem,
 } from '@/types/media';
@@ -41,21 +37,30 @@ type MediaLibraryContextValue = {
   isScanning: boolean;
   permissionStatus: MediaPermissionState;
   videos: VideoItem[];
+  videoGroups: MonthGroup<VideoItem>[];
   tracks: TrackItem[];
-  albums: AlbumItem[];
   photos: PhotoItem[];
-  photoGroups: PhotoGroup[];
+  photoGroups: MonthGroup<PhotoItem>[];
   continueWatching: VideoItem | null;
   scanLibrary: () => Promise<MediaPermissionState>;
   requestOrOpenAccess: () => Promise<void>;
   saveVideoPosition: (id: string, positionMs: number, syncUi?: boolean) => Promise<void>;
-  searchMedia: (query: string) => Promise<SearchResults>;
   getRecordById: (id: string) => Promise<MediaRecord | null>;
 };
 
 const MediaLibraryContext = createContext<MediaLibraryContextValue | null>(null);
 
 const CHANGE_DEBOUNCE_MS = 1500;
+
+function buildSignature(records: MediaRecord[]): string {
+  // Fast fingerprint so silent background rescans skip React state updates when nothing changed.
+  let sig = `${records.length}:`;
+  for (let i = 0; i < records.length; i += 1) {
+    const r = records[i];
+    if (r) sig += `${r.id}@${r.modifiedAt};`;
+  }
+  return sig;
+}
 
 export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   const [isScanning, setIsScanning] = useState(false);
@@ -66,32 +71,39 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   const [photoRecords, setPhotoRecords] = useState<MediaRecord[]>([]);
 
   const recordIndexRef = useRef<Map<string, MediaRecord>>(new Map());
+  const playbackStateRef = useRef<PlaybackStateMap>(loadPlaybackState());
+  const lastSignatureRef = useRef('');
   const scanningRef = useRef(false);
   const mountedRef = useRef(true);
 
   const applyRecords = useCallback((loaded: MediaRecord[]) => {
+    const playback = playbackStateRef.current;
     const index = new Map<string, MediaRecord>();
     const videoList: MediaRecord[] = [];
     const trackList: MediaRecord[] = [];
     const photoList: MediaRecord[] = [];
 
     for (const r of loaded) {
-      index.set(r.id, r);
-      if (r.kind === 'video') videoList.push(r);
-      else if (r.kind === 'audio') trackList.push(r);
-      else photoList.push(r);
+      const saved = r.kind === 'video' ? playback[r.id] : undefined;
+      const merged =
+        saved && (saved.lastPositionMs > 0 || saved.lastPlayedAt > 0)
+          ? { ...r, lastPositionMs: saved.lastPositionMs, lastPlayedAt: saved.lastPlayedAt }
+          : r;
+      index.set(merged.id, merged);
+      if (merged.kind === 'video') videoList.push(merged);
+      else if (merged.kind === 'audio') trackList.push(merged);
+      else photoList.push(merged);
     }
+
+    videoList.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    trackList.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    photoList.sort((a, b) => b.modifiedAt - a.modifiedAt);
 
     recordIndexRef.current = index;
     setVideoRecords(videoList);
     setTrackRecords(trackList);
     setPhotoRecords(photoList);
   }, []);
-
-  const loadFromDb = useCallback(async () => {
-    const loaded = await getAllMediaRecords();
-    if (mountedRef.current) applyRecords(loaded);
-  }, [applyRecords]);
 
   const scanLibrary = useCallback(
     async (options?: {
@@ -123,11 +135,12 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
       try {
         const result = await scanDeviceMedia();
         if (mountedRef.current) setPermissionStatus(result.permission);
-        if (
-          (result.permission === 'granted' || result.permission === 'limited') &&
-          result.changed
-        ) {
-          await loadFromDb();
+        if (result.permission === 'granted' || result.permission === 'limited') {
+          const nextSig = buildSignature(result.records);
+          if (nextSig !== lastSignatureRef.current && mountedRef.current) {
+            lastSignatureRef.current = nextSig;
+            applyRecords(result.records);
+          }
         }
         return result.permission;
       } finally {
@@ -135,7 +148,7 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
         if (showSpinner && mountedRef.current) setIsScanning(false);
       }
     },
-    [loadFromDb]
+    [applyRecords]
   );
 
   const requestOrOpenAccess = useCallback(async () => {
@@ -145,12 +158,11 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
     }
   }, [scanLibrary]);
 
-  // Auto-load cache, auto-request permission on first launch, and auto-scan incrementally.
+  // Scan MediaStore directly on launch (saved resume positions are already loaded synchronously).
   useEffect(() => {
     mountedRef.current = true;
 
     async function bootstrap() {
-      await loadFromDb();
       if (Platform.OS === 'web') {
         if (mountedRef.current) setPermissionStatus('denied');
         return;
@@ -163,9 +175,9 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
     return () => {
       mountedRef.current = false;
     };
-  }, [loadFromDb, scanLibrary]);
+  }, [scanLibrary]);
 
-  // Auto-rescan silently when returning to foreground (picks up newly added files or granted settings).
+  // Auto-rescan silently when returning to foreground.
   useEffect(() => {
     if (Platform.OS === 'web') return;
 
@@ -203,6 +215,13 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
       return;
     }
     const playedAt = safeMs > 0 ? Date.now() : 0;
+
+    if (safeMs > 0) {
+      playbackStateRef.current[id] = { lastPositionMs: safeMs, lastPlayedAt: playedAt };
+    } else {
+      delete playbackStateRef.current[id];
+    }
+
     if (existing) {
       recordIndexRef.current.set(id, { ...existing, lastPositionMs: safeMs, lastPlayedAt: playedAt });
     }
@@ -213,46 +232,18 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
         )
       );
     }
-    await updatePlaybackPosition(id, safeMs);
-  }, []);
-
-  const searchMedia = useCallback(async (query: string): Promise<SearchResults> => {
-    const trimmed = query.trim();
-    if (!trimmed) return { videos: [], tracks: [], photos: [] };
-    if (Platform.OS === 'web') {
-      const q = trimmed.toLowerCase();
-      const videos: VideoItem[] = [];
-      const tracks: TrackItem[] = [];
-      const photos: PhotoItem[] = [];
-      for (const record of recordIndexRef.current.values()) {
-        const matched =
-          record.title.toLowerCase().includes(q) ||
-          record.filename.toLowerCase().includes(q) ||
-          record.artist.toLowerCase().includes(q) ||
-          record.album.toLowerCase().includes(q) ||
-          record.folder.toLowerCase().includes(q) ||
-          record.format.toLowerCase().includes(q);
-        if (!matched) continue;
-        if (record.kind === 'video') videos.push(recordToVideo(record));
-        else if (record.kind === 'audio') tracks.push(recordToTrack(record));
-        else photos.push(recordToPhoto(record));
-      }
-      return { videos, tracks, photos };
-    }
-    return searchMediaInDb(trimmed);
+    savePlaybackState(playbackStateRef.current);
   }, []);
 
   const getRecordById = useCallback(async (id: string): Promise<MediaRecord | null> => {
-    const cached = recordIndexRef.current.get(id);
-    if (cached) return cached;
-    return getMediaRecordById(id);
+    return recordIndexRef.current.get(id) ?? null;
   }, []);
 
   const videos = useMemo(() => videoRecords.map(recordToVideo), [videoRecords]);
+  const videoGroups = useMemo(() => groupByMonth(videos), [videos]);
   const tracks = useMemo(() => trackRecords.map(recordToTrack), [trackRecords]);
-  const albums = useMemo(() => buildAlbumsFromTracks(tracks), [tracks]);
   const photos = useMemo(() => photoRecords.map(recordToPhoto), [photoRecords]);
-  const photoGroups = useMemo(() => groupPhotosByMonth(photos), [photos]);
+  const photoGroups = useMemo(() => groupByMonth(photos), [photos]);
 
   const continueWatching = useMemo(() => {
     let best: VideoItem | null = null;
@@ -272,30 +263,28 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
       isScanning,
       permissionStatus,
       videos,
+      videoGroups,
       tracks,
-      albums,
       photos,
       photoGroups,
       continueWatching,
       scanLibrary,
       requestOrOpenAccess,
       saveVideoPosition,
-      searchMedia,
       getRecordById,
     }),
     [
       isScanning,
       permissionStatus,
       videos,
+      videoGroups,
       tracks,
-      albums,
       photos,
       photoGroups,
       continueWatching,
       scanLibrary,
       requestOrOpenAccess,
       saveVideoPosition,
-      searchMedia,
       getRecordById,
     ]
   );

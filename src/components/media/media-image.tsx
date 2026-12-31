@@ -10,7 +10,7 @@ export type MediaImageProps = Omit<ImageProps, 'contentFit'> & {
 export const MediaImage = memo(function MediaImage({
   style,
   contentFit = 'cover',
-  cachePolicy = 'memory-disk',
+  cachePolicy = 'memory',
   transition = 0,
   ...rest
 }: MediaImageProps) {

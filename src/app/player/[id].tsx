@@ -14,25 +14,23 @@ import {
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
-  type GestureResponderEvent,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScrubberBar } from '@/components/media/scrubber-bar';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Toggle } from '@/components/ui';
+import { BottomSheet, Button, Chip, Toggle } from '@/components/ui';
 import { formatString } from '@/config';
 import { Colors, Radii, Spacing } from '@/constants/theme';
 import { usePreferences, useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
-import { formatDuration, type MediaRecord } from '@/types/media';
+import { formatDuration, PLAYBACK_SPEEDS, type MediaRecord } from '@/types/media';
 
 const PLAYER_COLORS = Colors.dark;
 const GLASS_BG = 'rgba(41, 34, 30, 0.65)';
@@ -52,7 +50,6 @@ const LOCAL_SEEK_TOLERANCE = {
 } as const;
 
 const ASPECT_CYCLE: readonly VideoContentFit[] = ['contain', 'cover', 'fill'];
-const SPEED_OPTIONS: readonly number[] = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 const SKIP_SECONDS = 10;
 
@@ -159,7 +156,6 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
   initialDurationSec: number;
   onScrubActiveChange: (active: boolean) => void;
 }) {
-  const trackWidthRef = useRef(0);
   const seekGuardUntilRef = useRef(0);
   const isDraggingRef = useRef(false);
 
@@ -214,35 +210,17 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
     };
   }, [player]);
 
-  const computeRatio = useCallback((evt: GestureResponderEvent) => {
-    const innerWidth = trackWidthRef.current - 12;
-    if (innerWidth <= 0) return 0;
-    return Math.min(1, Math.max(0, (evt.nativeEvent.locationX - 6) / innerWidth));
-  }, []);
-
-  const handleLayout = useCallback((e: LayoutChangeEvent) => {
-    trackWidthRef.current = e.nativeEvent.layout.width;
-  }, []);
-
-  const handleGrant = useCallback(
-    (evt: GestureResponderEvent) => {
+  const handleScrubStart = useCallback(
+    (ratio: number) => {
       isDraggingRef.current = true;
       onScrubActiveChange(true);
-      setScrubRatio(computeRatio(evt));
+      setScrubRatio(ratio);
     },
-    [computeRatio, onScrubActiveChange]
+    [onScrubActiveChange]
   );
 
-  const handleMove = useCallback(
-    (evt: GestureResponderEvent) => {
-      setScrubRatio(computeRatio(evt));
-    },
-    [computeRatio]
-  );
-
-  const handleRelease = useCallback(
-    (evt: GestureResponderEvent) => {
-      const ratio = computeRatio(evt);
+  const handleScrubEnd = useCallback(
+    (ratio: number) => {
       isDraggingRef.current = false;
       setScrubRatio(null);
       onScrubActiveChange(false);
@@ -257,10 +235,10 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
         seekPlayer(player, targetSec);
       }
     },
-    [computeRatio, durationSec, onScrubActiveChange, player]
+    [durationSec, onScrubActiveChange, player]
   );
 
-  const handleTerminate = useCallback(() => {
+  const handleScrubCancel = useCallback(() => {
     isDraggingRef.current = false;
     setScrubRatio(null);
     onScrubActiveChange(false);
@@ -274,35 +252,21 @@ const PlayerScrubberBar = memo(function PlayerScrubberBar({
       : durationSec > 0
         ? Math.min(1, Math.max(0, currentTimeSec / durationSec))
         : 0;
-  const pct = Math.round(Math.min(100, Math.max(0, progress * 100)) * 10) / 10;
 
   return (
-    <View style={styles.scrubberSection}>
-      <View
-        onLayout={handleLayout}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={handleGrant}
-        onResponderMove={handleMove}
-        onResponderRelease={handleRelease}
-        onResponderTerminate={handleTerminate}
-        style={styles.scrubberTouch}>
-        {/* pointerEvents="none" ensures locationX is always relative to scrubberTouch on Android. */}
-        <View style={styles.scrubberTrack} pointerEvents="none">
-          <View style={[styles.scrubberFill, { width: `${pct}%` }]} />
-          <View style={[styles.scrubberThumb, { left: `${pct}%` }]} />
-        </View>
-      </View>
-
-      <View style={styles.timeRow}>
-        <ThemedText type="monoSm" style={styles.timeText}>
-          {formatDuration(displayTimeSec * 1000)}
-        </ThemedText>
-        <ThemedText type="monoSm" style={styles.timeText}>
-          {formatDuration(durationSec * 1000)}
-        </ThemedText>
-      </View>
-    </View>
+    <ScrubberBar
+      progress={progress}
+      currentLabel={formatDuration(displayTimeSec * 1000)}
+      durationLabel={formatDuration(durationSec * 1000)}
+      trackColor={PLAYER_COLORS.surfaceContainerHighest}
+      fillColor={PLAYER_COLORS.sand}
+      thumbColor={PLAYER_COLORS.sand}
+      labelColor={PLAYER_COLORS.onSurfaceVariant}
+      onScrubStart={handleScrubStart}
+      onScrubMove={setScrubRatio}
+      onScrubEnd={handleScrubEnd}
+      onScrubCancel={handleScrubCancel}
+    />
   );
 });
 
@@ -787,120 +751,100 @@ function VideoPlayerStage({
       )}
 
       {/* Video Options Sheet (mounted only when open) */}
-      {optionsOpen && (
-        <Modal
-          visible
-          transparent
-          animationType="slide"
-          onRequestClose={handleCloseOptions}>
-          <View style={styles.modalBackdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseOptions} />
-            <View
-              style={[
-                styles.sheet,
-                { paddingBottom: Math.max(insets.bottom, Spacing.gutterLg) },
-              ]}>
-              <View style={styles.sheetHeader}>
-                <ThemedText type="titleLg" style={styles.lightText}>
-                  {strings.player.options}
-                </ThemedText>
-                <Button
-                  label={strings.player.done}
-                  size="sm"
-                  variant="tonal"
-                  onPress={handleCloseOptions}
+      <BottomSheet
+        visible={optionsOpen}
+        title={strings.player.options}
+        doneLabel={strings.player.done}
+        backgroundColor={PLAYER_COLORS.surfaceContainerLow}
+        borderColor={PLAYER_COLORS.outlineVariant}
+        titleColor={PLAYER_COLORS.onSurface}
+        onClose={handleCloseOptions}>
+        <ScrollView
+          contentContainerStyle={styles.sheetContent}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.optionGroup}>
+            <ThemedText type="labelMd" style={styles.subtleText}>
+              {strings.player.speed}
+            </ThemedText>
+            <View style={styles.chipWrap}>
+              {PLAYBACK_SPEEDS.map((rate) => (
+                <Chip
+                  key={rate}
+                  label={`${rate}×`}
+                  selected={Math.abs(playbackRate - rate) < 0.01}
+                  onPress={() => handleSelectSpeed(rate)}
                 />
-              </View>
-
-              <ScrollView
-                contentContainerStyle={styles.sheetContent}
-                showsVerticalScrollIndicator={false}>
-                <View style={styles.optionGroup}>
-                  <ThemedText type="labelMd" style={styles.subtleText}>
-                    {strings.player.speed}
-                  </ThemedText>
-                  <View style={styles.chipWrap}>
-                    {SPEED_OPTIONS.map((rate) => (
-                      <Chip
-                        key={rate}
-                        label={`${rate}×`}
-                        selected={Math.abs(playbackRate - rate) < 0.01}
-                        onPress={() => handleSelectSpeed(rate)}
-                      />
-                    ))}
-                  </View>
-                </View>
-
-                {availableSubtitleTracks.length > 0 && (
-                  <View style={styles.optionGroup}>
-                    <ThemedText type="labelMd" style={styles.subtleText}>
-                      {strings.player.subtitles}
-                    </ThemedText>
-                    <View style={styles.chipWrap}>
-                      <Chip
-                        label={strings.player.off}
-                        selected={subtitleTrack === null}
-                        onPress={() => handleSelectSubtitle(null)}
-                      />
-                      {availableSubtitleTracks.map((track, idx) => (
-                        <Chip
-                          key={track.id ?? `sub-${idx}`}
-                          label={track.label || track.language || `Sub ${idx + 1}`}
-                          selected={subtitleTrack?.id === track.id}
-                          onPress={() => handleSelectSubtitle(track)}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {availableAudioTracks.length > 1 && (
-                  <View style={styles.optionGroup}>
-                    <ThemedText type="labelMd" style={styles.subtleText}>
-                      {strings.player.audioTrack}
-                    </ThemedText>
-                    <View style={styles.chipWrap}>
-                      {availableAudioTracks.map((track, idx) => (
-                        <Chip
-                          key={track.id ?? `aud-${idx}`}
-                          label={track.label || track.language || `Audio ${idx + 1}`}
-                          selected={audioTrack?.id === track.id}
-                          onPress={() => handleSelectAudio(track)}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                <Toggle
-                  label={strings.player.loop}
-                  value={isLooping}
-                  onValueChange={handleToggleLoop}
-                />
-
-                {Platform.OS !== 'web' && (
-                  <Button
-                    label={strings.player.pip}
-                    variant="secondary"
-                    icon={ICON_PIP}
-                    fullWidth
-                    onPress={handleOpenPiP}
-                  />
-                )}
-
-                <View style={styles.infoFooter}>
-                  <ThemedText type="monoSm" style={styles.subtleText}>
-                    {record.format} • {record.folder}
-                    {record.width > 0 && record.height > 0
-                      ? ` • ${record.width}×${record.height}`
-                      : ''}
-                  </ThemedText>
-                </View>
-              </ScrollView>
+              ))}
             </View>
           </View>
-        </Modal>
-      )}
+
+          {availableSubtitleTracks.length > 0 && (
+            <View style={styles.optionGroup}>
+              <ThemedText type="labelMd" style={styles.subtleText}>
+                {strings.player.subtitles}
+              </ThemedText>
+              <View style={styles.chipWrap}>
+                <Chip
+                  label={strings.player.off}
+                  selected={subtitleTrack === null}
+                  onPress={() => handleSelectSubtitle(null)}
+                />
+                {availableSubtitleTracks.map((track, idx) => (
+                  <Chip
+                    key={track.id ?? `sub-${idx}`}
+                    label={track.label || track.language || `Sub ${idx + 1}`}
+                    selected={subtitleTrack?.id === track.id}
+                    onPress={() => handleSelectSubtitle(track)}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+
+          {availableAudioTracks.length > 1 && (
+            <View style={styles.optionGroup}>
+              <ThemedText type="labelMd" style={styles.subtleText}>
+                {strings.player.audioTrack}
+              </ThemedText>
+              <View style={styles.chipWrap}>
+                {availableAudioTracks.map((track, idx) => (
+                  <Chip
+                    key={track.id ?? `aud-${idx}`}
+                    label={track.label || track.language || `Audio ${idx + 1}`}
+                    selected={audioTrack?.id === track.id}
+                    onPress={() => handleSelectAudio(track)}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+
+          <Toggle
+            label={strings.player.loop}
+            value={isLooping}
+            onValueChange={handleToggleLoop}
+          />
+
+          {Platform.OS !== 'web' && (
+            <Button
+              label={strings.player.pip}
+              variant="secondary"
+              icon={ICON_PIP}
+              fullWidth
+              onPress={handleOpenPiP}
+            />
+          )}
+
+          <View style={styles.infoFooter}>
+            <ThemedText type="monoSm" style={styles.subtleText}>
+              {record.format} • {record.folder}
+              {record.width > 0 && record.height > 0
+                ? ` • ${record.width}×${record.height}`
+                : ''}
+            </ThemedText>
+          </View>
+        </ScrollView>
+      </BottomSheet>
     </View>
   );
 }
@@ -1057,42 +1001,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(18, 16, 14, 0.55)',
     zIndex: 10,
   },
-  scrubberSection: {
-    gap: 4,
-  },
-  scrubberTouch: {
-    height: 30,
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  scrubberTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: PLAYER_COLORS.surfaceContainerHighest,
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  scrubberFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: PLAYER_COLORS.sand,
-  },
-  scrubberThumb: {
-    position: 'absolute',
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginLeft: -6,
-    backgroundColor: PLAYER_COLORS.sand,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  timeText: {
-    color: PLAYER_COLORS.onSurfaceVariant,
-  },
   centerControlsOverlay: {
     ...StyleSheet.absoluteFill,
     flexDirection: 'row',
@@ -1178,28 +1086,6 @@ const styles = StyleSheet.create({
   },
   centeredText: {
     textAlign: 'center',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(18, 16, 14, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: PLAYER_COLORS.surfaceContainerLow,
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: PLAYER_COLORS.outlineVariant,
-    maxHeight: '72%',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.pageMargin,
-    paddingVertical: Spacing.gutterMd,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: PLAYER_COLORS.outlineVariant,
   },
   sheetContent: {
     padding: Spacing.pageMargin,

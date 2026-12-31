@@ -3,18 +3,30 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radii, Spacing } from '@/constants/theme';
 import { useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
+import type { PhotoItem } from '@/types/media';
+
+const photoKeyExtractor = (item: PhotoItem) => item.id;
 
 export default function PhotoViewerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const strings = useStrings();
   const { photos } = useMediaLibrary();
 
@@ -27,12 +39,51 @@ export default function PhotoViewerScreen() {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const photo = photos[currentIndex] ?? photos[0] ?? null;
 
+  const getItemLayout = useCallback(
+    (_data: ArrayLike<PhotoItem> | null | undefined, index: number) => ({
+      length: width,
+      offset: width * index,
+      index,
+    }),
+    [width]
+  );
+
+  const handleMomentumScrollEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (width <= 0) return;
+      const nextIndex = Math.round(e.nativeEvent.contentOffset.x / width);
+      const clamped = Math.max(0, Math.min(photos.length - 1, nextIndex));
+      setCurrentIndex(clamped);
+    },
+    [width, photos.length]
+  );
+
+  const renderPhoto = useCallback(
+    ({ item }: { item: PhotoItem }) => (
+      <View style={[styles.slide, { width, height }]}>
+        <Image
+          source={item.image}
+          contentFit="contain"
+          cachePolicy="memory"
+          transition={0}
+          recyclingKey={item.id}
+          style={styles.image}
+        />
+      </View>
+    ),
+    [width, height]
+  );
+
+  const handleBack = useCallback(() => {
+    router.back();
+  }, []);
+
   if (!photo) {
     return (
       <View style={styles.container}>
         <StatusBar style="light" />
         <NavigationBar style="dark" />
-        <Pressable onPress={() => router.back()} style={styles.center}>
+        <Pressable onPress={handleBack} style={styles.center}>
           <ThemedText type="titleMd" style={styles.lightText}>
             {strings.player.notFound}
           </ThemedText>
@@ -46,21 +97,28 @@ export default function PhotoViewerScreen() {
       <StatusBar style="light" />
       <NavigationBar style="dark" />
 
-      <Image
-        source={photo.image}
-        contentFit="contain"
-        cachePolicy="memory-disk"
-        transition={0}
-        recyclingKey={photo.id}
-        style={styles.image}
+      <FlatList
+        data={photos}
+        keyExtractor={photoKeyExtractor}
+        renderItem={renderPhoto}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        initialScrollIndex={initialIndex}
+        getItemLayout={getItemLayout}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        bounces={false}
       />
 
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 12) }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={strings.common.back}
-          onPress={() => router.back()}
-          style={({ pressed }) => [styles.circleBtn, pressed && { opacity: 0.75 }]}>
+          onPress={handleBack}
+          style={({ pressed }) => [styles.circleBtn, pressed && styles.circlePressed]}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             size={20}
@@ -68,41 +126,10 @@ export default function PhotoViewerScreen() {
           />
         </Pressable>
 
-        <View style={styles.meta}>
-          <ThemedText type="titleMd" style={styles.lightText} numberOfLines={1}>
-            {photo.title}
-          </ThemedText>
-          <ThemedText type="monoSm" style={styles.subtleText} numberOfLines={1}>
-            {photo.folder} • {currentIndex + 1} / {photos.length}
-          </ThemedText>
-        </View>
+        <ThemedText type="titleMd" style={[styles.lightText, styles.title]} numberOfLines={1}>
+          {photo.title}
+        </ThemedText>
       </View>
-
-      {photos.length > 1 && (
-        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setCurrentIndex((prev) => (prev - 1 + photos.length) % photos.length)}
-            style={({ pressed }) => [styles.circleBtn, pressed && { opacity: 0.75 }]}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-              size={22}
-              tintColor="#F7F3EE"
-            />
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setCurrentIndex((prev) => (prev + 1) % photos.length)}
-            style={({ pressed }) => [styles.circleBtn, pressed && { opacity: 0.75 }]}>
-            <SymbolView
-              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-              size={22}
-              tintColor="#F7F3EE"
-            />
-          </Pressable>
-        </View>
-      )}
     </View>
   );
 }
@@ -112,8 +139,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
   },
+  slide: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   image: {
-    flex: 1,
+    width: '100%',
+    height: '100%',
   },
   center: {
     flex: 1,
@@ -132,17 +164,6 @@ const styles = StyleSheet.create({
     gap: Spacing.gutterMd,
     backgroundColor: 'rgba(18, 16, 14, 0.55)',
   },
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.pageMargin,
-    paddingTop: 12,
-  },
   circleBtn: {
     width: 40,
     height: 40,
@@ -151,14 +172,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  meta: {
+  circlePressed: {
+    opacity: 0.75,
+  },
+  title: {
     flex: 1,
-    gap: 2,
   },
   lightText: {
     color: '#F7F3EE',
-  },
-  subtleText: {
-    color: 'rgba(247, 243, 238, 0.72)',
   },
 });

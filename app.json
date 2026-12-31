@@ -62,7 +62,6 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "expo-sqlite",
       "expo-asset",
       [
         "expo-navigation-bar",

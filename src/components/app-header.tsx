@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { memo, useCallback, useRef } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -10,10 +10,14 @@ import { useSearch, useStrings } from '@/context/app-context';
 import { useTheme } from '@/hooks/use-theme';
 
 type AppHeaderProps = {
-  onHeightChange?: (height: number) => void;
+  showSearch?: boolean;
+  searchPlaceholder?: string;
 };
 
-export const AppHeader = memo(function AppHeader({ onHeightChange }: AppHeaderProps) {
+export const AppHeader = memo(function AppHeader({
+  showSearch = true,
+  searchPlaceholder,
+}: AppHeaderProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const strings = useStrings();
@@ -24,21 +28,8 @@ export const AppHeader = memo(function AppHeader({ onHeightChange }: AppHeaderPr
     setSearchOpen(!searchOpen);
   }, [searchOpen, setSearchOpen, setSearchQuery]);
 
-  const lastHeightRef = useRef(0);
-  const handleLayout = useCallback(
-    (e: LayoutChangeEvent) => {
-      const next = Math.round(e.nativeEvent.layout.height);
-      if (next !== lastHeightRef.current) {
-        lastHeightRef.current = next;
-        onHeightChange?.(next);
-      }
-    },
-    [onHeightChange]
-  );
-
   return (
     <View
-      onLayout={handleLayout}
       style={[
         styles.wrapper,
         {
@@ -53,33 +44,35 @@ export const AppHeader = memo(function AppHeader({ onHeightChange }: AppHeaderPr
           <ThemedText type="headlineSm">{strings.app.name}</ThemedText>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            searchOpen ? strings.app.searchCloseLabel : strings.app.searchOpenLabel
-          }
-          onPress={handleToggleSearch}
-          style={({ pressed }) => [
-            styles.searchButton,
-            {
-              backgroundColor: theme.surfaceContainerLow,
-              borderColor: theme.outlineVariant,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}>
-          <SymbolView
-            name={
-              searchOpen
-                ? { ios: 'xmark', android: 'close', web: 'close' }
-                : { ios: 'magnifyingglass', android: 'search', web: 'search' }
+        {showSearch && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              searchOpen ? strings.app.searchCloseLabel : strings.app.searchOpenLabel
             }
-            size={17}
-            tintColor={theme.onSurface}
-          />
-        </Pressable>
+            onPress={handleToggleSearch}
+            style={({ pressed }) => [
+              styles.searchButton,
+              {
+                backgroundColor: theme.surfaceContainerLow,
+                borderColor: theme.outlineVariant,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}>
+            <SymbolView
+              name={
+                searchOpen
+                  ? { ios: 'xmark', android: 'close', web: 'close' }
+                  : { ios: 'magnifyingglass', android: 'search', web: 'search' }
+              }
+              size={17}
+              tintColor={theme.onSurface}
+            />
+          </Pressable>
+        )}
       </View>
 
-      {searchOpen && (
+      {showSearch && searchOpen && (
         <View style={styles.searchRow}>
           <View
             style={[
@@ -97,7 +90,7 @@ export const AppHeader = memo(function AppHeader({ onHeightChange }: AppHeaderPr
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder={strings.app.searchPlaceholder}
+              placeholder={searchPlaceholder ?? strings.app.searchVideosPlaceholder}
               placeholderTextColor={theme.onSurfaceVariant}
               style={[styles.searchInput, Typography.bodyMd, { color: theme.onSurface }]}
               returnKeyType="search"

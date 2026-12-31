@@ -1,11 +1,7 @@
 :root {
-  --font-display:
-    'NunitoSans_700Bold', 'Nunito Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-body:
-    'OpenSans_400Regular', 'Open Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    'SourceCodePro_500Medium', 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, Monaco,
-    Consolas, monospace;
+  --font-display: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-serif: Georgia, 'Times New Roman', serif;
 
   /* Mocha & Sand brand accents */

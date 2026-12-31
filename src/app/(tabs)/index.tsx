@@ -1,53 +1,67 @@
 import { router } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useMemo } from 'react';
+import { Platform, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { VideoCard, VideoHeroCard } from '@/components/media/video-card';
-import { Button, Chip, EmptyState, ScreenHeader, Section } from '@/components/ui';
+import { Button, EmptyState, MonthSectionHeader, ScreenHeader, Section } from '@/components/ui';
 import { formatString } from '@/config';
 import { Spacing } from '@/constants/theme';
 import { useSearch, useStrings } from '@/context/app-context';
 import { useMediaLibrary } from '@/context/media-library-context';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDuration, type VideoItem } from '@/types/media';
+import {
+  chunkIntoRows,
+  formatDuration,
+  groupByMonth,
+  type VideoItem,
+} from '@/types/media';
 
-type FormatFilter = 'ALL' | 'MP4' | 'MKV' | 'MOV' | 'AVI' | 'WEBM';
-const FORMAT_FILTERS: readonly FormatFilter[] = ['ALL', 'MP4', 'MKV', 'MOV', 'AVI', 'WEBM'];
-const GRID_GAP = Spacing.gutterMd;
-const videoKeyExtractor = (item: VideoItem) => item.id;
+const COLUMNS = 2;
+const COL_GAP = Spacing.gutterMd;
+const ROW_GAP = Spacing.gutterLg;
+const rowKeyExtractor = (row: VideoItem[], idx: number) => row[0]?.id ?? `row-${idx}`;
+
+type VideoRowSection = {
+  title: string;
+  data: VideoItem[][];
+};
 
 export default function VideoScreen() {
   const { width } = useWindowDimensions();
   const theme = useTheme();
   const strings = useStrings();
   const { searchQuery } = useSearch();
-  const { videos, continueWatching, isScanning, permissionStatus, requestOrOpenAccess } =
+  const { videos, videoGroups, continueWatching, isScanning, permissionStatus, requestOrOpenAccess } =
     useMediaLibrary();
 
-  const [showFilters, setShowFilters] = useState(false);
-  const [formatFilter, setFormatFilter] = useState<FormatFilter>('ALL');
+  const cardWidth = Math.max(120, Math.floor((width - Spacing.pageMargin * 2 - COL_GAP) / COLUMNS));
 
-  const cardWidth = Math.max(120, Math.floor((width - Spacing.pageMargin * 2 - GRID_GAP) / 2));
-
-  const filteredVideos = useMemo(() => {
+  const sections = useMemo<VideoRowSection[]>(() => {
     const q = searchQuery.trim().toLowerCase();
-    return videos.filter((video) => {
-      const matchesFormat = formatFilter === 'ALL' || video.format === formatFilter;
-      const matchesQuery =
-        !q ||
-        video.title.toLowerCase().includes(q) ||
-        video.filename.toLowerCase().includes(q) ||
-        video.folder.toLowerCase().includes(q) ||
-        video.format.toLowerCase().includes(q);
-      return matchesFormat && matchesQuery;
-    });
-  }, [videos, formatFilter, searchQuery]);
-
-  const handleToggleFilters = useCallback(() => setShowFilters((v) => !v), []);
+    const groups = !q
+      ? videoGroups
+      : groupByMonth(
+          videos.filter(
+            (video) =>
+              video.title.toLowerCase().includes(q) ||
+              video.filename.toLowerCase().includes(q) ||
+              video.folder.toLowerCase().includes(q) ||
+              video.format.toLowerCase().includes(q)
+          )
+        );
+    return groups.map((group) => ({
+      title: group.month,
+      data: chunkIntoRows(group.items, COLUMNS),
+    }));
+  }, [videos, videoGroups, searchQuery]);
 
   const handleOpenVideo = useCallback((video: VideoItem) => {
     router.push({ pathname: '/player/[id]', params: { id: encodeURIComponent(video.id) } });
   }, []);
+
+  const handleResumeContinue = useCallback(() => {
+    if (continueWatching) handleOpenVideo(continueWatching);
+  }, [continueWatching, handleOpenVideo]);
 
   const handleAllowAccess = useCallback(() => {
     requestOrOpenAccess().catch(() => {});
@@ -70,7 +84,7 @@ export default function VideoScreen() {
       <View style={styles.headerContent}>
         <ScreenHeader title={strings.video.title} />
 
-        {continueWatching && (
+        {!searchQuery.trim() && continueWatching && (
           <Section title={strings.video.continueWatching}>
             <VideoHeroCard
               title={continueWatching.title}
@@ -80,45 +94,20 @@ export default function VideoScreen() {
               videoUri={continueWatching.uri}
               durationMs={continueWatching.durationMs}
               format={continueWatching.format}
-              onResume={() => handleOpenVideo(continueWatching)}
+              onResume={handleResumeContinue}
             />
           </Section>
         )}
-
-        <Section
-          title={strings.video.onThisDevice}
-          action={
-            <Chip
-              label={strings.common.filter}
-              icon={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
-              selected={showFilters || formatFilter !== 'ALL'}
-              onPress={handleToggleFilters}
-            />
-          }>
-          {showFilters && (
-            <View style={styles.filterRow}>
-              {FORMAT_FILTERS.map((fmt) => (
-                <Chip
-                  key={fmt}
-                  label={fmt === 'ALL' ? strings.common.all : fmt}
-                  selected={formatFilter === fmt}
-                  onPress={() => setFormatFilter(fmt)}
-                />
-              ))}
-            </View>
-          )}
-        </Section>
       </View>
     ),
     [
-      strings,
+      strings.video.title,
+      strings.video.continueWatching,
+      searchQuery,
       continueWatching,
       continueRemaining,
       continueProgress,
-      handleOpenVideo,
-      showFilters,
-      formatFilter,
-      handleToggleFilters,
+      handleResumeContinue,
     ]
   );
 
@@ -151,36 +140,47 @@ export default function VideoScreen() {
       ) : (
         <EmptyState
           centered
-          icon={{ ios: 'line.3.horizontal.decrease.circle', android: 'filter_list', web: 'filter_list' }}
+          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
           message={strings.video.emptyFiltered}
         />
       ),
     [videos.length, isScanning, strings, permissionStatus, handleAllowAccess]
   );
 
-  const renderItem = useCallback(
-    ({ item }: { item: VideoItem }) => (
-      <VideoCard video={item} width={cardWidth} onPress={handleOpenVideo} />
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: VideoRowSection }) => (
+      <MonthSectionHeader title={section.title} />
+    ),
+    []
+  );
+
+  const renderRow = useCallback(
+    ({ item: row }: { item: VideoItem[] }) => (
+      <View style={styles.row}>
+        {row.map((video) => (
+          <VideoCard key={video.id} video={video} width={cardWidth} onPress={handleOpenVideo} />
+        ))}
+      </View>
     ),
     [cardWidth, handleOpenVideo]
   );
 
   return (
-    <FlatList
+    <SectionList
       style={[styles.screen, { backgroundColor: theme.surface }]}
       contentContainerStyle={[
         styles.listContent,
-        filteredVideos.length === 0 && styles.emptyListGrow,
+        sections.length === 0 && styles.emptyListGrow,
       ]}
-      columnWrapperStyle={styles.row}
-      data={filteredVideos}
-      numColumns={2}
-      keyExtractor={videoKeyExtractor}
+      sections={sections}
+      keyExtractor={rowKeyExtractor}
       ListHeaderComponent={renderHeader}
       ListEmptyComponent={renderEmpty}
-      renderItem={renderItem}
-      initialNumToRender={8}
-      maxToRenderPerBatch={8}
+      renderSectionHeader={renderSectionHeader}
+      renderItem={renderRow}
+      stickySectionHeadersEnabled={false}
+      initialNumToRender={6}
+      maxToRenderPerBatch={6}
       windowSize={5}
       removeClippedSubviews={Platform.OS === 'android'}
       keyboardShouldPersistTaps="handled"
@@ -198,7 +198,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.pageMargin,
     paddingTop: Spacing.gutterLg,
     paddingBottom: Spacing.gutterXl,
-    gap: GRID_GAP,
   },
   emptyListGrow: {
     flexGrow: 1,
@@ -207,13 +206,9 @@ const styles = StyleSheet.create({
     gap: Spacing.gutterXl,
     marginBottom: Spacing.gutterXs,
   },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.gutterSm,
-    paddingVertical: Spacing.gutterXs,
-  },
   row: {
-    gap: GRID_GAP,
+    flexDirection: 'row',
+    gap: COL_GAP,
+    marginBottom: ROW_GAP,
   },
 });
