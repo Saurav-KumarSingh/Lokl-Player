@@ -1,10 +1,9 @@
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { PlaylistCard } from '@/components/media/playlist-card';
-import { ThemedText } from '@/components/themed-text';
-import { Button, Card, EmptyState, Screen, ScreenHeader, Section } from '@/components/ui';
+import { BottomSheet, Button, EmptyState, Screen, ScreenHeader, Section } from '@/components/ui';
 import { formatString } from '@/config';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { usePlayback, useStrings } from '@/context/app-context';
@@ -130,52 +129,49 @@ export default function PlaylistScreen() {
         </Section>
       )}
 
-      <Modal
+      <BottomSheet
         visible={createOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={handleCloseCreate}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseCreate} />
-          <Card variant="elevated" style={styles.modalCard}>
-            <ThemedText type="titleLg">{strings.playlist.createTitle}</ThemedText>
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={strings.playlist.namePlaceholder}
-              placeholderTextColor={theme.onSurfaceVariant}
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={handleCreate}
-              style={[
-                styles.input,
-                Typography.bodyMd,
-                {
-                  color: theme.onSurface,
-                  backgroundColor: theme.surfaceContainerLow,
-                  borderColor: theme.outlineVariant,
-                },
-              ]}
+        title={strings.playlist.createTitle}
+        backgroundColor={theme.surfaceContainerLow}
+        borderColor={theme.outlineVariant}
+        handleColor={theme.outline}
+        avoidKeyboard
+        onClose={handleCloseCreate}>
+        <View style={styles.formBody}>
+          <TextInput
+            value={newName}
+            onChangeText={setNewName}
+            placeholder={strings.playlist.namePlaceholder}
+            placeholderTextColor={theme.onSurfaceVariant}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={handleCreate}
+            style={[
+              styles.input,
+              Typography.bodyMd,
+              {
+                color: theme.onSurface,
+                backgroundColor: theme.surfaceContainerLowest,
+                borderColor: theme.outlineVariant,
+              },
+            ]}
+          />
+          <View style={styles.formActions}>
+            <Button
+              label={strings.playlist.cancel}
+              size="sm"
+              variant="tonal"
+              onPress={handleCloseCreate}
             />
-            <View style={styles.modalActions}>
-              <Button
-                label={strings.playlist.cancel}
-                size="sm"
-                variant="tonal"
-                onPress={handleCloseCreate}
-              />
-              <Button
-                label={strings.playlist.create}
-                size="sm"
-                variant="primary"
-                onPress={handleCreate}
-              />
-            </View>
-          </Card>
-        </KeyboardAvoidingView>
-      </Modal>
+            <Button
+              label={strings.playlist.create}
+              size="sm"
+              variant="primary"
+              onPress={handleCreate}
+            />
+          </View>
+        </View>
+      </BottomSheet>
     </Screen>
   );
 }
@@ -187,16 +183,10 @@ const styles = StyleSheet.create({
   list: {
     gap: Spacing.gutterMd,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(18, 16, 14, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.pageMargin,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 380,
+  formBody: {
+    paddingHorizontal: Spacing.pageMargin,
+    paddingTop: Spacing.gutterLg,
+    paddingBottom: Spacing.gutterSm,
     gap: Spacing.gutterMd,
   },
   input: {
@@ -205,7 +195,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.gutterMd,
     height: 44,
   },
-  modalActions: {
+  formActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: Spacing.gutterSm,
